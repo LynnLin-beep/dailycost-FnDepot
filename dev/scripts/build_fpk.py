@@ -176,7 +176,7 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
             "icon_url": "./dailycost/ICON.PNG",
             "readme_url": "./dailycost/README.md",
             "preview_urls": [
-                "./dailycost/Preview/%d.png" % index for index in range(1, 6)
+                "./dailycost/Preview/%d.png" % number for number in range(1, 6)
             ],
         }
     )

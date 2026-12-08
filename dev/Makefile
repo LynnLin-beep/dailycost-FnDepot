@@ -1,6 +1,6 @@
 PYTHON ?= python3
 
-.PHONY: test test-js test-all icons build run demo clean
+.PHONY: test test-js test-all validate icons build run demo clean
 
 test:
 	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -t . -v
@@ -9,6 +9,9 @@ test-js:
 	node tests/js_calc.test.mjs
 
 test-all: test test-js
+
+validate:
+	$(PYTHON) scripts/validate_source.py
 
 icons:
 	$(PYTHON) scripts/make_icons.py

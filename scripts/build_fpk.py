@@ -39,6 +39,9 @@ def read_version() -> str:
 
 
 def sync_sources() -> None:
+    # 空目录不会被 git 跟踪，构建时补齐 fnpack 需要的骨架目录。
+    (PKG / "wizard").mkdir(parents=True, exist_ok=True)
+    (PKG / "app" / "www").mkdir(parents=True, exist_ok=True)
     target = PKG / "app" / "server" / "dailycost"
     if target.exists():
         shutil.rmtree(target)

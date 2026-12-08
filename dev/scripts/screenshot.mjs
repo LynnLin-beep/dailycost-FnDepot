@@ -57,6 +57,7 @@ await shoot(page, "04-form-full", true);
 
 await page.goto(base + "/#/settings", { waitUntil: "networkidle" });
 await shoot(page, "05-settings");
+await shoot(page, "05-settings-full", true);
 
 await page.goto(base + "/#/about", { waitUntil: "networkidle" });
 await shoot(page, "06-about");

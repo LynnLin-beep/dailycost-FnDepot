@@ -35,6 +35,18 @@
               "size": 93040
             }
           }
+        },
+        "1.1.0": {
+          "changelog": "新增峰谷分时电价与电费明细；新增商品一二级标签与二级筛选；CSV 增加标签/计费列；旧数据库自动迁移。",
+          "updated_at": "2026-12-09T01:47:23+08:00",
+          "os_min_version": "0.9.27",
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.1.0.fpk",
+              "sha256": "83fd6d794257a118656ebd841e0e18579bfaf0e87542ae5491257c9b10955059",
+              "size": 102187
+            }
+          }
         }
       },
       "preview_urls": [

@@ -19,7 +19,7 @@
     settings: null,
     loaded: false,
     route: { name: "overview" },
-    filter: { q: "", category: "all", sort: "daily", archivedOnly: false },
+    filter: { q: "", category: "all", subcategory: "all", sort: "daily", archivedOnly: false },
     view: localStorage.getItem("dailycost.view") || "grid",
     theme: localStorage.getItem("dailycost.theme") || "auto",
     formCategory: "digital",
@@ -58,6 +58,28 @@
 
   function fmtCompact(value) {
     return Math.round(num(value)).toLocaleString("zh-CN");
+  }
+
+  function tariffAverage(segments) {
+    if (!segments || !segments.length) return 0;
+    var total = 0;
+    var weighted = 0;
+    segments.forEach(function (segment) {
+      function minutes(text) {
+        var match = /^(\d{1,2}):(\d{2})$/.exec(String(text || ""));
+        if (!match) return 0;
+        var hour = Number(match[1]);
+        var minute = Number(match[2]);
+        if (hour === 24 && minute === 0) return 1440;
+        return hour * 60 + minute;
+      }
+      var minutesSpan = minutes(segment.end) - minutes(segment.start);
+      if (minutesSpan > 0) {
+        total += minutesSpan;
+        weighted += minutesSpan * Number(segment.price);
+      }
+    });
+    return total > 0 ? weighted / total : 0;
   }
 
   function fmtPct(value, digits) {
@@ -354,7 +376,11 @@
       fmtMoney(summary.yearly_total_cost, 0) +
       "</b></span><span>在册 <b>" +
       summary.count +
-      "</b> 件</span></div>" +
+      "</b> 件</span>" +
+      (state.settings && state.settings.tariff && state.settings.tariff.enabled
+        ? "<span>峰谷均价 <b>¥" + fmtNumber(tariffAverage(state.settings.tariff.segments), 2) + " / 度</b></span>"
+        : "") +
+      "</div>" +
       "</div>" +
       '<div class="hero-side">' +
       '<div class="hero-side-item"><span>折旧</span><b>' +
@@ -547,8 +573,17 @@
     var list = state.items.filter(function (item) {
       if (!!item.archived !== state.filter.archivedOnly) return false;
       if (state.filter.category !== "all" && item.category !== state.filter.category) return false;
+      if (state.filter.subcategory !== "all" && (item.subcategory || "") !== state.filter.subcategory) return false;
       if (!q) return true;
-      return (item.name + " " + (item.note || "") + " " + categoryLabel(item.category)).toLowerCase().indexOf(q) >= 0;
+      return (
+        item.name +
+        " " +
+        (item.note || "") +
+        " " +
+        (item.subcategory || "") +
+        " " +
+        categoryLabel(item.category)
+      ).toLowerCase().indexOf(q) >= 0;
     });
     var sort = state.filter.sort;
     list.sort(function (a, b) {
@@ -565,6 +600,7 @@
     var c = item.calc;
     var tags = "";
     if (c.electricity_enabled) tags += '<span class="tag tag-warn">电器</span>';
+    if (String(c.tariff_mode || "").indexOf("tou") === 0) tags += '<span class="tag tag-warn">峰谷</span>';
     if (c.payback_mode === "saving") tags += '<span class="tag">替代节省</span>';
     if (c.status === "paid_off") tags += '<span class="tag tag-good">已回本</span>';
     if (c.status === "archived") tags += '<span class="tag">已归档</span>';
@@ -588,6 +624,7 @@
       esc(item.name) +
       "</h3><div class=\"card-cat\">" +
       esc(categoryLabel(item.category)) +
+      (item.subcategory ? " · " + esc(item.subcategory) : "") +
       (c.electricity_enabled ? " · " + fmtNumber(c.daily_kwh, 2) + " 度/天" : "") +
       "</div>" +
       '<div class="card-tags">' +
@@ -623,7 +660,9 @@
       icon(item.category) +
       "<span>" +
       esc(item.name) +
-      "</span></div></td>" +
+      "</span>" +
+      (item.subcategory ? '<span class="tag">' + esc(item.subcategory) + "</span>" : "") +
+      "</div></td>" +
       '<td class="num">' +
       fmtMoney(item.price, 0) +
       "</td>" +
@@ -696,7 +735,7 @@
       '<div class="toolbar">' +
       '<label class="search">' +
       icon("search") +
-      '<input type="search" id="search-input" placeholder="搜索名称、备注或分类" value="' +
+      '<input type="search" id="search-input" placeholder="搜索名称、备注或标签" value="' +
       esc(state.filter.q) +
       '" aria-label="搜索物品"></label>' +
       '<div class="chips" id="category-chips">' +
@@ -729,6 +768,42 @@
           "</span></button>"
         : "") +
       "</div>" +
+      (state.filter.category !== "all" && !state.filter.archivedOnly
+        ? (function () {
+            var subcats = [];
+            state.items.forEach(function (item) {
+              if (!item.archived && item.category === state.filter.category && item.subcategory && subcats.indexOf(item.subcategory) < 0) {
+                subcats.push(item.subcategory);
+              }
+            });
+            if (!subcats.length) return "";
+            return (
+              '<div class="chips subchips" id="subcategory-chips">' +
+              '<button class="chip ' +
+              (state.filter.subcategory === "all" ? "is-active" : "") +
+              '" data-subcategory="all">全部二级</button>' +
+              subcats
+                .map(function (name) {
+                  var count = state.items.filter(function (item) {
+                    return !item.archived && item.category === state.filter.category && item.subcategory === name;
+                  }).length;
+                  return (
+                    '<button class="chip ' +
+                    (state.filter.subcategory === name ? "is-active" : "") +
+                    '" data-subcategory="' +
+                    esc(name) +
+                    '">' +
+                    esc(name) +
+                    '<span class="count">' +
+                    count +
+                    "</span></button>"
+                  );
+                })
+                .join("") +
+              "</div>"
+            );
+          })()
+        : "") +
       '<select class="select" id="sort-select" aria-label="排序方式">' +
       '<option value="daily"' +
       (state.filter.sort === "daily" ? " selected" : "") +
@@ -780,8 +855,18 @@
         var button = event.target.closest("[data-category]");
         if (!button) return;
         state.filter.category = button.getAttribute("data-category");
+        state.filter.subcategory = "all";
         state.filter.archivedOnly = false;
-        $$(".chip", chips).forEach(function (chip) {
+        renderItems();
+      });
+    }
+    var subchips = $("#subcategory-chips");
+    if (subchips) {
+      subchips.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-subcategory]");
+        if (!button) return;
+        state.filter.subcategory = button.getAttribute("data-subcategory");
+        $$(".chip", subchips).forEach(function (chip) {
           chip.classList.toggle("is-active", chip === button);
         });
         renderItemsBody();
@@ -792,10 +877,8 @@
       archivedChip.addEventListener("click", function () {
         state.filter.archivedOnly = true;
         state.filter.category = "all";
-        $$(".chip", chips).forEach(function (chip) {
-          chip.classList.toggle("is-active", chip === archivedChip);
-        });
-        renderItemsBody();
+        state.filter.subcategory = "all";
+        renderItems();
       });
     }
     var sort = $("#sort-select");
@@ -830,6 +913,78 @@
   }
 
   // ---------------------------------------------------------------- 详情
+  function tariffModeLabel(mode) {
+    return {
+      "tou-window": "峰谷分时",
+      "tou-average": "峰谷平均",
+      flat: "固定单价",
+      off: "未用电",
+    }[mode] || "";
+  }
+
+  function tariffBreakdownHtml(c, item) {
+    if (!c.electricity_enabled) return "";
+    var t = c.tariff || {};
+    var rows = "";
+    if (c.tariff_mode === "tou-window") {
+      (t.breakdown || []).forEach(function (row) {
+        rows +=
+          '<div class="tariff-row"><span class="tariff-label">' +
+          esc(row.label) +
+          "</span><span>" +
+          fmtNumber(row.minutes / 60, 1) +
+          " 小时 · " +
+          fmtNumber(row.kwh, 2) +
+          " 度</span><b>" +
+          fmtMoney(row.cost) +
+          "</b></div>";
+      });
+      if (t.standby_kwh > 0) {
+        rows +=
+          '<div class="tariff-row"><span class="tariff-label">待机</span><span>' +
+          fmtNumber(t.standby_kwh, 2) +
+          " 度 · 平均 " +
+          fmtMoney(t.plan_average !== undefined ? t.plan_average : t.average_price, 2) +
+          " / 度</span><b>" +
+          fmtMoney(t.standby_cost) +
+          "</b></div>";
+      }
+      return (
+        '<div class="tariff-block"><div class="tariff-head">峰谷明细<span>' +
+        (c.electricity_start_time || "") +
+        " 起 · 每周 " +
+        fmtNumber((Number(item.electricity.hours_per_day) || 0) * (Number(item.electricity.days_per_week) || 0), 1) +
+        " 小时</span></div>" +
+        rows +
+        "</div>"
+      );
+    }
+    if (c.tariff_mode === "tou-average") {
+      return (
+        '<div class="tariff-block"><div class="tariff-head">峰谷明细<span>未填开始时间，按全天平均</span></div>' +
+        '<div class="tariff-row"><span class="tariff-label">平均</span><span>' +
+        fmtNumber(c.daily_kwh, 2) +
+        " 度 · 平均 " +
+        fmtMoney(c.tariff && c.tariff.plan_average !== undefined ? c.tariff.plan_average : c.electricity_price, 2) +
+        " / 度</span><b>" +
+        fmtMoney(c.daily_electricity_cost) +
+        "</b></div></div>"
+      );
+    }
+    return (
+      '<div class="tariff-block"><div class="tariff-head">电费单价<span>' +
+      (c.tariff_enabled ? "固定单价覆盖峰谷" : "未启用峰谷") +
+      "</span></div>" +
+      '<div class="tariff-row"><span class="tariff-label">固定</span><span>' +
+      fmtNumber(c.daily_kwh, 2) +
+      " 度 × " +
+      fmtMoney(c.electricity_price, 2) +
+      " / 度</span><b>" +
+      fmtMoney(c.daily_electricity_cost) +
+      "</b></div></div>"
+    );
+  }
+
   function renderDetail(item) {
     document.title = item.name + " · 日摊";
     var c = item.calc;
@@ -867,15 +1022,28 @@
       "</code></div>" +
       (c.electricity_enabled
         ? '<div class="formula-row"><span>日电费</span><code>' +
-          item.electricity.power_w +
-          "W × " +
-          item.electricity.hours_per_day +
-          "h × " +
-          item.electricity.days_per_week +
-          "天 ÷ 7 ÷ 1000 × " +
-          fmtMoney(c.electricity_price, 2) +
-          " = " +
-          fmtMoney(c.daily_electricity_cost) +
+          (c.tariff_mode === "tou-window"
+            ? "峰谷运行 " +
+              fmtMoney(c.tariff ? c.tariff.run_cost : 0) +
+              " + 待机 " +
+              fmtMoney(c.tariff ? c.tariff.standby_cost : 0) +
+              " = " +
+              fmtMoney(c.daily_electricity_cost)
+            : c.tariff_mode === "tou-average"
+            ? fmtNumber(c.daily_kwh, 2) +
+              " 度 × 平均 " +
+              fmtMoney(c.electricity_price, 2) +
+              " = " +
+              fmtMoney(c.daily_electricity_cost)
+            : item.electricity.power_w +
+              "W × " +
+              item.electricity.hours_per_day +
+              "h × " +
+              item.electricity.days_per_week +
+              "天 ÷ 7 ÷ 1000 × " +
+              fmtMoney(c.electricity_price, 2) +
+              " = " +
+              fmtMoney(c.daily_electricity_cost)) +
           "</code></div>"
         : "") +
       '<div class="formula-row"><span>日均总成本</span><code>' +
@@ -903,6 +1071,7 @@
       esc(item.name) +
       '</h1><div class="card-cat">' +
       esc(categoryLabel(item.category)) +
+      (item.subcategory ? " · " + esc(item.subcategory) : "") +
       " · 购于 " +
       fmtDate(item.purchase_date) +
       " · 预计用 " +
@@ -968,7 +1137,15 @@
       '<div class="metric"><div class="metric-label">日电费</div><div class="metric-value">' +
       fmtMoney(c.daily_electricity_cost) +
       '</div><div class="metric-hint">' +
-      (c.electricity_enabled ? fmtNumber(c.daily_kwh, 2) + " 度 / 天 · " + fmtMoney(c.yearly_electricity_cost, 0) + " / 年" : "未开启") +
+      (c.electricity_enabled
+        ? fmtNumber(c.daily_kwh, 2) +
+          " 度 / 天 · " +
+          tariffModeLabel(c.tariff_mode) +
+          (c.electricity_start_time ? " " + esc(c.electricity_start_time) + " 起" : "") +
+          " · " +
+          fmtMoney(c.yearly_electricity_cost, 0) +
+          " / 年"
+        : "未开启") +
       "</div></div>" +
       '<div class="metric"><div class="metric-label">账面剩余</div><div class="metric-value">' +
       fmtMoney(c.book_value, 0) +
@@ -1026,6 +1203,7 @@
       '<span class="legend-item"><i class="dot other"></i>耗材 <b>' +
       fmtMoney(c.other_daily_cost) +
       "</b></span></div>" +
+      tariffBreakdownHtml(c, item) +
       '<div class="formula" style="margin-top:14px">' +
       '<div class="formula-row"><span>使用进度</span><code>' +
       c.days_owned +
@@ -1283,6 +1461,7 @@
     return {
       name: "",
       category: "digital",
+      subcategory: "",
       purchase_date: state.meta ? state.meta.today : "",
       price: "",
       residual: "",
@@ -1299,6 +1478,7 @@
         days_per_week: 7,
         standby_w: "",
         price: null,
+        start_time: null,
       },
     };
   }
@@ -1307,6 +1487,7 @@
     return {
       name: item.name,
       category: item.category,
+      subcategory: item.subcategory || "",
       purchase_date: item.purchase_date,
       price: item.price,
       residual: item.residual,
@@ -1364,6 +1545,11 @@
         })
         .join("") +
       "</div></div>" +
+      '<div class="field" data-field="subcategory"><label class="label" for="f-subcat">二级标签 <span class="opt">选填</span></label>' +
+      '<input class="input" id="f-subcat" maxlength="24" list="subcategory-options" autocomplete="off" placeholder="例如：电脑 / 空调 / 咖啡机" value="' +
+      esc(data.subcategory) +
+      '"><datalist id="subcategory-options"></datalist>' +
+      '<div class="hint">在一级标签下再细分一层，便于筛选；也可以自己输入。</div><div class="error" data-error="subcategory"></div></div>' +
       '<div class="field-row"><div class="field" data-field="purchase_date"><label class="label" for="f-purchase">购买日期</label>' +
       '<input class="input" type="date" id="f-purchase" name="purchase_date" value="' +
       esc(data.purchase_date) +
@@ -1426,13 +1612,20 @@
       '<div class="field" data-field="standby_w"><label class="label" for="f-standby">待机功率</label><div class="input-group"><input class="input" id="f-standby" type="number" min="0" step="0.1" inputmode="decimal" placeholder="0" value="' +
       esc(elec.standby_w) +
       '"><span class="suffix">W</span></div><div class="error" data-error="standby_w"></div></div>' +
-      '<div class="field" data-field="electricity_price"><label class="label" for="f-elec-price">电价 <span class="opt">选填</span></label><div class="input-group"><input class="input" id="f-elec-price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="' +
-      esc(state.settings ? state.settings.electricity_price : 0.6) +
-      '" value="' +
+      '<div class="field" data-field="start_time"><label class="label" for="f-elec-start">开始使用时间 <span class="opt">选填</span></label>' +
+      '<input class="input" type="time" id="f-elec-start" value="' +
+      esc(elec.start_time || "") +
+      '"><div class="error" data-error="start_time"></div></div>' +
+      '<div class="field" data-field="electricity_price"><label class="label" for="f-elec-price">固定电价 <span class="opt">覆盖峰谷</span></label><div class="input-group"><input class="input" id="f-elec-price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="留空跟峰谷" value="' +
       (elec.price === null || elec.price === undefined ? "" : esc(elec.price)) +
       '"><span class="suffix">元 / 度</span></div><div class="error" data-error="electricity_price"></div></div>' +
-      '<div class="field"><label class="label">估算</label><div class="hint" id="elec-hint" style="padding-top:10px">填完功率后显示每天耗电</div></div>' +
       "</div>" +
+      '<p class="hint" id="elec-hint">填完功率后显示每天耗电</p>' +
+      '<p class="hint" id="tariff-hint">' +
+      (state.settings && state.settings.tariff && state.settings.tariff.enabled
+        ? "当前启用峰谷电价：填写开始时间后按时段计费；不填则按全天平均电价。填写固定电价可覆盖峰谷方案。"
+        : "当前使用固定电价；可在「设置 → 峰谷电价」启用分时计费。") +
+      "</p>" +
       '<p class="hint">不确定功率？看电器铭牌或说明书上的「额定功率 / 输入功率」。空调、冰箱这类变频电器按平均功率估即可。</p>' +
       "</div></section>" +
       '<section class="section"><div class="section-title"><h2>回本方式</h2><p>决定「已回本」怎么算</p></div>' +
@@ -1468,7 +1661,7 @@
       "</div>" +
       '<aside class="form-side"><div class="preview" id="preview">' +
       '<div class="preview-kicker">实时估算</div>' +
-      '<div class="preview-number"><strong id="preview-total">—</strong><span>元 / 天</span></div>' +
+      '<div class="preview-number"><strong id="preview-total">—</strong><span id="preview-unit">元 / 天</span></div>' +
       '<div class="preview-sub" id="preview-sub">填好价格和时长就能看到</div>' +
       '<div class="preview-row"><span>日均折旧</span><b id="preview-dep">—</b></div>' +
       '<div class="preview-row"><span>日电费</span><b id="preview-elec">—</b></div>' +
@@ -1493,6 +1686,7 @@
     return {
       name: value("f-name"),
       category: state.formCategory,
+      subcategory: value("f-subcat"),
       purchase_date: value("f-purchase"),
       price: value("f-price"),
       residual: value("f-residual") || 0,
@@ -1509,6 +1703,7 @@
         days_per_week: value("f-days") === "" ? 7 : value("f-days"),
         standby_w: value("f-standby") || 0,
         price: value("f-elec-price") === "" ? null : value("f-elec-price"),
+        start_time: value("f-elec-start") || null,
       },
     };
   }
@@ -1520,11 +1715,14 @@
     var fake = Calc.computeItem(raw, state.meta ? state.meta.today : null, {
       electricity_price: state.settings ? state.settings.electricity_price : 0.6,
       payback_mode: raw.payback_mode,
+      tariff: state.settings ? state.settings.tariff : null,
     });
     var c = fake.calc;
     var hasPrice = Number(raw.price) > 0;
     totalEl.textContent = hasPrice ? fmtNumber(c.daily_total_cost) : "待填写";
     totalEl.parentNode.classList.toggle("is-empty", !hasPrice);
+    var unit = $("#preview-unit");
+    if (unit) unit.style.visibility = hasPrice ? "visible" : "hidden";
     $("#preview-dep").textContent = hasPrice ? fmtMoney(c.daily_depreciation) : "—";
     $("#preview-elec").textContent = c.electricity_enabled ? fmtMoney(c.daily_electricity_cost) : "—";
     var paidBase = c.payback_mode === "saving" || c.depreciable <= 0 ? Number(raw.price) || 0 : c.depreciable;
@@ -1540,10 +1738,32 @@
       : "填好价格和时长就能看到";
     var hint = $("#elec-hint");
     if (hint) {
+      var modeLabel = { "tou-window": "峰谷按时段", "tou-average": "峰谷平均", flat: "固定电价", off: "未用电" }[c.tariff_mode] || "";
       hint.textContent = c.electricity_enabled
-        ? "约 " + fmtNumber(c.daily_kwh, 3) + " 度 / 天 · " + fmtMoney(c.daily_electricity_cost) + " / 天"
+        ? "约 " +
+          fmtNumber(c.daily_kwh, 3) +
+          " 度 / 天 · " +
+          fmtMoney(c.daily_electricity_cost) +
+          " / 天" +
+          (modeLabel ? " · " + modeLabel : "")
         : "填完功率后显示每天耗电";
     }
+  }
+
+  function updateSubcategoryOptions(primary, current) {
+    var list = $("#subcategory-options");
+    if (!list) return;
+    var values = (Calc.SUBCATEGORY_SUGGESTIONS[primary] || []).slice();
+    state.items.forEach(function (item) {
+      if (item.category === primary && item.subcategory && values.indexOf(item.subcategory) < 0) {
+        values.push(item.subcategory);
+      }
+    });
+    list.innerHTML = values.map(function (value) {
+      return '<option value="' + esc(value) + '"></option>';
+    }).join("");
+    var input = $("#f-subcat");
+    if (input && current && !input.value) input.value = current;
   }
 
   function bindForm(item) {
@@ -1568,6 +1788,7 @@
       $$(".cat-option", $("#cat-picker")).forEach(function (option) {
         option.classList.toggle("is-active", option === button);
       });
+      updateSubcategoryOptions(state.formCategory);
     });
 
     $("#mode-segmented").addEventListener("click", function (event) {
@@ -1622,6 +1843,7 @@
       }, { passive: false });
     });
 
+    updateSubcategoryOptions(state.formCategory, item ? item.subcategory : "");
     updatePreview();
   }
 
@@ -1637,6 +1859,7 @@
   function showFieldErrors(fields) {
     var map = {
       name: "name",
+      subcategory: "subcategory",
       purchase_date: "purchase_date",
       price: "price",
       residual: "residual",
@@ -1648,6 +1871,7 @@
       hours_per_day: "hours_per_day",
       days_per_week: "days_per_week",
       standby_w: "standby_w",
+      start_time: "start_time",
       electricity_price: "electricity_price",
     };
     Object.keys(fields || {}).forEach(function (key) {
@@ -1692,6 +1916,80 @@
   }
 
   // ---------------------------------------------------------------- 设置
+  function tariffRowsHtml(segments) {
+    var rows = segments && segments.length ? segments : Calc.DEFAULT_TARIFF_SEGMENTS;
+    return rows
+      .map(function (segment) {
+        return (
+          '<div class="tariff-row" data-tariff-row>' +
+          '<select class="select tariff-label" aria-label="时段类型">' +
+          ["尖", "峰", "平", "谷"]
+            .map(function (label) {
+              return '<option value="' + label + '"' + (segment.label === label ? " selected" : "") + ">" + label + "</option>";
+            })
+            .join("") +
+          "</select>" +
+          '<input class="input tariff-time tariff-start" value="' +
+          esc(segment.start || "00:00") +
+          '" placeholder="HH:MM" aria-label="开始时间">' +
+          '<span class="tariff-dash">–</span>' +
+          '<input class="input tariff-time tariff-end" value="' +
+          esc(segment.end || "24:00") +
+          '" placeholder="HH:MM" aria-label="结束时间">' +
+          '<input class="input tariff-price" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="' +
+          esc(segment.price) +
+          '" aria-label="电价（元/度）">' +
+          '<button type="button" class="tariff-remove" data-tariff-remove aria-label="删除时段">×</button>' +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function readTariffRows() {
+    return $$("#tariff-rows [data-tariff-row]").map(function (row) {
+      return {
+        label: row.querySelector(".tariff-label").value,
+        start: row.querySelector(".tariff-start").value.trim(),
+        end: row.querySelector(".tariff-end").value.trim(),
+        price: row.querySelector(".tariff-price").value,
+      };
+    });
+  }
+
+  function refreshTariffHint() {
+    var hint = $("#tariff-hint");
+    if (!hint) return;
+    var rows = readTariffRows();
+    var total = 0;
+    var weighted = 0;
+    rows.forEach(function (row) {
+      function minutes(text) {
+        var match = /^(\d{1,2}):(\d{2})$/.exec(text);
+        if (!match) return null;
+        var hour = Number(match[1]);
+        var minute = Number(match[2]);
+        if (hour === 24 && minute === 0) return 1440;
+        return hour * 60 + minute;
+      }
+      var start = minutes(row.start);
+      var end = minutes(row.end);
+      var price = Number(row.price);
+      if (start !== null && end !== null && end > start && isFinite(price)) {
+        total += end - start;
+        weighted += (end - start) * price;
+      }
+    });
+    var avg = total > 0 ? weighted / total : 0;
+    hint.textContent =
+      "覆盖 " +
+      (total / 60).toFixed(1) +
+      " / 24 小时 · 平均电价 ¥" +
+      avg.toFixed(2) +
+      " / 度" +
+      (total === 1440 ? "" : "（保存时要求恰好覆盖 24 小时）");
+  }
+
   function renderSettings() {
     var settings = state.settings || {};
     var demoCount = state.items.filter(function (item) {
@@ -1706,7 +2004,7 @@
       '<div class="settings-stack">' +
       '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">默认值</h2><p class="panel-sub">新建物品时自动带入</p></div></div>' +
       '<div class="panel-body">' +
-      '<div class="setting-row"><div class="setting-text"><h3>默认电价</h3><p>居民用电大约 0.5–0.7 元/度。填 0.6 是个稳妥的起点。</p></div>' +
+      '<div class="setting-row"><div class="setting-text"><h3>默认固定电价</h3><p>居民用电大约 0.5–0.7 元/度。峰谷关闭或单件填固定电价时使用。</p></div>' +
       '<div class="setting-control"><input class="input" id="s-price" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="' +
       esc(settings.electricity_price) +
       '"><span class="hint">元 / 度</span></div></div>' +
@@ -1718,8 +2016,24 @@
       '<button type="button" class="segment ' +
       (settings.payback_mode === "saving" ? "is-active" : "") +
       '" data-mode="saving">替代节省</button></div></div></div>' +
-      '<div class="form-actions" style="margin-top:12px"><button class="btn btn-primary" data-action="save-settings">保存设置</button></div>' +
       "</div></section>" +
+      '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">峰谷电价</h2><p class="panel-sub">分时计费，让夜间用电更便宜</p></div></div>' +
+      '<div class="panel-body">' +
+      '<label class="switch" style="margin-bottom:12px"><input type="checkbox" id="s-tariff-enabled" ' +
+      (settings.tariff && settings.tariff.enabled ? "checked" : "") +
+      '><span class="switch-track"></span><span>启用峰谷电价<span class="switch-sub">关闭时按固定电价计算</span></span></label>' +
+      '<div id="tariff-editor">' +
+      '<div id="tariff-rows">' +
+      tariffRowsHtml(settings.tariff ? settings.tariff.segments : null) +
+      "</div>" +
+      '<div class="tariff-actions">' +
+      '<button type="button" class="btn btn-sm" data-tariff-add>＋ 添加时段</button>' +
+      '<button type="button" class="btn btn-sm" data-tariff-preset>恢复典型方案</button>' +
+      "</div>" +
+      '<p class="hint" id="tariff-hint"></p>' +
+      '<p class="notice" style="margin-top:10px">启用后，没有单独填「固定电价」的电器会按用电时段计费；填写了开始时间就精确到窗口，没填则按全天平均电价。待机功耗全天摊开，也按平均电价计算。</p>' +
+      '<div class="form-actions" style="margin-top:14px"><span class="hint" style="margin-right:auto">默认值与峰谷方案会一起保存</span><button class="btn btn-primary" data-action="save-settings">保存设置</button></div>' +
+      "</div></div></section>" +
       '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">外观</h2><p class="panel-sub">只保存在当前浏览器</p></div></div>' +
       '<div class="panel-body"><div class="setting-row"><div class="setting-text"><h3>主题</h3><p>默认跟随系统；NAS 常常 24 小时亮着，深色更省眼。</p></div>' +
       '<div class="setting-control">' +
@@ -1770,6 +2084,42 @@
   }
 
   function bindSettings() {
+    var tariffRows = $("#tariff-rows");
+    if (tariffRows) {
+      tariffRows.addEventListener("click", function (event) {
+        var remove = event.target.closest("[data-tariff-remove]");
+        if (remove) {
+          var row = remove.closest("[data-tariff-row]");
+          if (row) row.remove();
+          refreshTariffHint();
+        }
+      });
+      tariffRows.addEventListener("input", refreshTariffHint);
+      tariffRows.addEventListener("change", refreshTariffHint);
+    }
+    var addTariff = $("[data-tariff-add]");
+    if (addTariff) {
+      addTariff.addEventListener("click", function () {
+        if (!tariffRows) return;
+        var rows = $$("[data-tariff-row]", tariffRows);
+        var last = rows[rows.length - 1];
+        var start = last ? last.querySelector(".tariff-end").value.trim() : "00:00";
+        if (start === "24:00" || start === "23:59") start = "00:00";
+        var html = tariffRowsHtml([{ label: "平", start: start, end: "24:00", price: 0.6 }]);
+        tariffRows.insertAdjacentHTML("beforeend", html);
+        refreshTariffHint();
+      });
+    }
+    var presetTariff = $("[data-tariff-preset]");
+    if (presetTariff) {
+      presetTariff.addEventListener("click", function () {
+        if (!tariffRows) return;
+        tariffRows.innerHTML = tariffRowsHtml(Calc.DEFAULT_TARIFF_SEGMENTS);
+        refreshTariffHint();
+      });
+    }
+    refreshTariffHint();
+
     var modeButton = null;
     var container = $("#s-mode");
     if (container) {
@@ -1799,6 +2149,10 @@
         var payload = {
           electricity_price: $("#s-price") ? $("#s-price").value : 0.6,
           payback_mode: active ? active.getAttribute("data-mode") : "usage",
+          tariff: {
+            enabled: !!( $("#s-tariff-enabled") && $("#s-tariff-enabled").checked ),
+            segments: readTariffRows(),
+          },
         };
         save.disabled = true;
         api("/api/settings", { method: "PUT", body: payload })
@@ -1811,7 +2165,8 @@
             });
           })
           .catch(function (error) {
-            toast(error.message || "保存失败", "error");
+            var detail = error.fields && (error.fields.tariff || Object.values(error.fields)[0]);
+            toast(detail || error.message || "保存失败", "error");
           })
           .then(function () {
             save.disabled = false;
@@ -1878,10 +2233,13 @@
       '<div class="formula"><div class="formula-row"><span>公式</span><code>日均折旧 = (价格 − 残值) ÷ 预计使用天数</code></div></div>' +
       "<h2>2. 日电费（电器）</h2>" +
       "<p>按额定功率、每天使用小时、每周使用天数和电价估算。未运行的时段按待机功率计；不填待机功率就按 0 算。每月按 30.4375 天折算。</p>" +
-      '<div class="formula"><div class="formula-row"><span>公式</span><code>日耗电 = (功率 × 每日小时 × 每周天数 + 待机功率 × (168 − 每日小时 × 每周天数)) ÷ 1000 ÷ 7</code></div>' +
-      '<div class="formula-row"><span>日电费</span><code>日耗电 × 电价（默认 ' +
+      '<div class="formula"><div class="formula-row"><span>公式</span><code>日耗电 = (功率 × 每日小时 × 每周天数 + 待机功率 × (168 − 每日小时 × 每周天数)) ÷ 1000 ÷ 7</code></div></div>' +
+      "<p><b>固定电价</b>：日耗电 × 单价（默认 " +
       fmtMoney(price) +
-      " / 度）</code></div></div>" +
+      " / 度）。</p>" +
+      "<p><b>峰谷电价</b>：设置里维护一条覆盖 00:00–24:00 的分时方案。填写了「开始使用时间」时，把每天的运行窗口与各时段求重叠，分别计价；没填则按全天时间加权的平均电价。待机功耗全天摊开，按平均电价计。</p>" +
+      '<div class="formula"><div class="formula-row"><span>分时运行电费</span><code>Σ(某时段重叠小时 × 功率 ÷ 1000 × 该时段电价)</code></div>' +
+      '<div class="formula-row"><span>待机电费</span><code>待机日耗电 × 全天平均电价</code></div></div>' +
       "<h2>3. 日均生活成本</h2>" +
       "<p>折旧 + 电费 + 耗材维护。这是「拥有这件东西，每天要预留多少钱」的答案；它不是当月现金流，而是把一次性支出摊平后的真实成本。</p>" +
       "<h2>4. 已回本：两种口径</h2>" +
@@ -1892,12 +2250,14 @@
       '<div class="formula"><div class="formula-row"><span>每天净省</span><code>替代日成本 − (日电费 + 日均耗材)</code></div>' +
       '<div class="formula-row"><span>已回本</span><code>每天净省 × 已用天数（封顶于购买价）</code></div>' +
       '<div class="formula-row"><span>回本日</span><code>购买日 + ⌈购买价 ÷ 每天净省⌉ − 1</code></div></div>' +
-      "<h2>5. 边界与取舍</h2>" +
+      "<h2>5. 一二级标签</h2>" +
+      "<p><b>一级标签</b>是固定分类（数码、家电、厨具等），决定图标与首页构成；<b>二级标签</b>是可选细分（电脑、空调、咖啡机等），可以自由输入，也可以从建议里选。清单支持按二级标签继续筛选，搜索也会匹配二级标签。</p>" +
+      "<h2>6. 边界与取舍</h2>" +
       "<ul><li>折旧是线性的，现实中的二手价值并不线性；残值由你自己估，估 0 就是「用到报废」。</li>" +
       "<li>电费按铭牌功率估算，变频空调、冰箱的实际功率会随负载变化，结果只适合做量级判断。</li>" +
       "<li>购买日期填未来时间时，物品会显示「还没开始用」，不产生任何已摊成本。</li>" +
       "<li>物品可以归档：归档后不再计入首页汇总，但数据仍然保留。</li></ul>" +
-      "<h2>6. 数据与隐私</h2>" +
+      "<h2>7. 数据与隐私</h2>" +
       "<p>所有数据保存在这台 NAS 的 SQLite 数据库里，前端不加载任何第三方脚本、字体或统计代码。备份就是「设置 → 导出备份」得到的一个 JSON 文件。</p>" +
       '<p style="margin-top:26px"><a class="btn" href="#/">' +
       icon("back") +
@@ -2112,7 +2472,7 @@
       return;
     }
     if (action === "clear-filter") {
-      state.filter = { q: "", category: "all", sort: "daily", archivedOnly: false };
+      state.filter = { q: "", category: "all", subcategory: "all", sort: "daily", archivedOnly: false };
       renderItems();
       return;
     }

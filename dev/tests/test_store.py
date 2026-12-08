@@ -173,10 +173,66 @@ class StoreTests(unittest.TestCase):
         self.assertAlmostEqual(computed["calc"]["daily_kwh"], 1800 * 0.2 / 1000)
         self.assertEqual(computed["calc"]["status"], "active")
 
+    def test_migrates_v1_database(self):
+        legacy = Path(self.tmp.name) / "legacy.db"
+        conn = sqlite3.connect(str(legacy))
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE items (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'other',
+                    purchase_date TEXT NOT NULL, price REAL NOT NULL DEFAULT 0, residual REAL NOT NULL DEFAULT 0,
+                    life_value REAL NOT NULL DEFAULT 1, life_unit TEXT NOT NULL DEFAULT 'day',
+                    payback_mode TEXT NOT NULL DEFAULT 'usage', alt_daily_cost REAL NOT NULL DEFAULT 0,
+                    other_daily_cost REAL NOT NULL DEFAULT 0, electricity_enabled INTEGER NOT NULL DEFAULT 0,
+                    power_w REAL NOT NULL DEFAULT 0, hours_per_day REAL NOT NULL DEFAULT 0,
+                    days_per_week REAL NOT NULL DEFAULT 7, standby_w REAL NOT NULL DEFAULT 0,
+                    electricity_price REAL, note TEXT NOT NULL DEFAULT '', archived INTEGER NOT NULL DEFAULT 0,
+                    is_demo INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+                );
+                CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                PRAGMA user_version = 1;
+                INSERT INTO items (id, name, category, purchase_date, price, life_value, life_unit, created_at, updated_at)
+                VALUES ('legacy-id', '旧物品', 'digital', '2025-01-01', 100, 1, 'year', 1, 1);
+                """
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        migrated = Store(legacy)
+        item = migrated.get_item("legacy-id")
+        self.assertEqual(item["subcategory"], "")
+        self.assertIsNone(item["electricity"]["start_time"])
+        self.assertEqual(migrated.get_settings()["tariff"]["enabled"], False)
+        check = sqlite3.connect(str(legacy))
+        try:
+            self.assertEqual(check.execute("PRAGMA user_version").fetchone()[0], 2)
+        finally:
+            check.close()
+
+    def test_tariff_settings_roundtrip(self):
+        tariff = {
+            "enabled": True,
+            "segments": [
+                {"label": "谷", "start": "00:00", "end": "08:00", "price": 0.3},
+                {"label": "峰", "start": "08:00", "end": "24:00", "price": 1.2},
+            ],
+        }
+        settings = self.store.update_settings({"tariff": tariff})
+        self.assertTrue(settings["tariff"]["enabled"])
+        self.assertEqual(settings["tariff"]["segments"][1]["price"], 1.2)
+        self.assertEqual(self.store.get_settings()["tariff"]["segments"][0]["label"], "谷")
+
+    def test_tariff_settings_validation(self):
+        with self.assertRaises(calc.ValidationError):
+            self.store.update_settings(
+                {"tariff": {"enabled": True, "segments": [{"label": "峰", "start": "08:00", "end": "20:00", "price": 1}]}}
+            )
+
     def test_schema_version(self):
         conn = sqlite3.connect(str(self.db))
         try:
-            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 1)
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 2)
             tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         finally:
             conn.close()

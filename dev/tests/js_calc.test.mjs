@@ -63,25 +63,39 @@ function tolerance(field) {
 
 let failures = 0;
 let checks = 0;
+
+function compare(label, expected, got) {
+  checks += 1;
+  if (typeof expected === "number" && typeof got === "number") {
+    const tol = tolerance(label);
+    if (Math.abs(expected - got) <= tol + 1e-12) return;
+    failures += 1;
+    console.error(`[${label}] python=${expected} js=${got} (tol ${tol})`);
+    return;
+  }
+  if (Array.isArray(expected) || Array.isArray(got)) {
+    if (!Array.isArray(expected) || !Array.isArray(got) || expected.length !== got.length) {
+      failures += 1;
+      console.error(`[${label}] array mismatch: ${JSON.stringify(expected)} vs ${JSON.stringify(got)}`);
+      return;
+    }
+    expected.forEach((value, index) => compare(label, value, got[index]));
+    return;
+  }
+  if (expected && got && typeof expected === "object" && typeof got === "object") {
+    const keys = new Set([...Object.keys(expected), ...Object.keys(got)]);
+    for (const key of keys) compare(key, expected[key], got[key]);
+    return;
+  }
+  if (expected === got) return;
+  failures += 1;
+  console.error(`[${label}] python=${JSON.stringify(expected)} js=${JSON.stringify(got)}`);
+}
+
 for (const vector of vectors) {
   const actual = Calc.computeItem(vector.input, vector.today, vector.settings).calc;
   for (const key of Object.keys(vector.calc)) {
-    checks += 1;
-    const expected = vector.calc[key];
-    const got = actual[key];
-    const tol = tolerance(key);
-    let ok;
-    if (typeof expected === "number" && typeof got === "number") {
-      ok = Math.abs(expected - got) <= tol + 1e-12;
-    } else {
-      ok = expected === got;
-    }
-    if (!ok) {
-      failures += 1;
-      console.error(
-        `[${vector.name}] ${key}: python=${JSON.stringify(expected)} js=${JSON.stringify(got)} (tol ${tol})`
-      );
-    }
+    compare(key, vector.calc[key], actual[key]);
   }
 }
 

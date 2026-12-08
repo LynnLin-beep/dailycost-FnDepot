@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import calendar
 import math
+import re
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -49,10 +50,37 @@ PAYBACK_MODES: Dict[str, str] = {
     "saving": "替代节省",
 }
 
+TARIFF_LABELS = ("尖", "峰", "平", "谷")
+
+#: 典型的三段式峰谷方案（仅作为默认草稿，启用前请按当地电价修改）。
+DEFAULT_TARIFF_SEGMENTS = [
+    {"label": "谷", "start": "00:00", "end": "08:00", "price": 0.30},
+    {"label": "峰", "start": "08:00", "end": "12:00", "price": 1.00},
+    {"label": "平", "start": "12:00", "end": "17:00", "price": 0.65},
+    {"label": "峰", "start": "17:00", "end": "21:00", "price": 1.00},
+    {"label": "平", "start": "21:00", "end": "24:00", "price": 0.65},
+]
+
+DEFAULT_TARIFF: Dict[str, Any] = {"enabled": False, "segments": DEFAULT_TARIFF_SEGMENTS}
+
 DEFAULT_SETTINGS: Dict[str, Any] = {
     "electricity_price": 0.6,
     "payback_mode": "usage",
     "currency": "CNY",
+    "tariff": DEFAULT_TARIFF,
+}
+
+#: 一级标签对应的二级标签建议；用户也可以自由输入。
+SUBCATEGORY_SUGGESTIONS: Dict[str, List[str]] = {
+    "digital": ["手机", "电脑", "平板", "耳机", "相机", "穿戴", "存储", "配件"],
+    "appliance": ["空调", "冰箱", "洗衣机", "厨房电器", "清洁电器", "影音电器", "生活电器"],
+    "furniture": ["座椅", "桌柜", "床品", "收纳", "灯具", "其他"],
+    "kitchen": ["锅具", "咖啡机", "小家电", "餐具", "水具", "其他"],
+    "clothing": ["上衣", "裤装", "鞋靴", "配饰", "箱包", "其他"],
+    "transport": ["自行车", "电动车", "汽车用品", "通勤装备", "其他"],
+    "sport": ["健身器材", "户外装备", "球类", "运动服饰", "其他"],
+    "entertainment": ["游戏", "影音", "玩具", "收藏", "其他"],
+    "other": ["其他"],
 }
 
 MAX_PRICE = 1_000_000_000.0
@@ -177,6 +205,117 @@ def iso(day: Optional[date]) -> Optional[str]:
     return day.isoformat() if day else None
 
 
+def parse_hhmm(value: Any, allow_24: bool = False) -> Optional[int]:
+    """把 ``HH:MM`` 解析成当天分钟数；``24:00`` 仅在作为结束时间时允许。"""
+    if value is None or value == "":
+        return None
+    match = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", str(value))
+    if not match:
+        return None
+    hour, minute = int(match.group(1)), int(match.group(2))
+    if minute > 59:
+        return None
+    if hour == 24 and minute == 0 and allow_24:
+        return 1440
+    if 0 <= hour < 24:
+        return hour * 60 + minute
+    return None
+
+
+def format_hhmm(minutes: Optional[int]) -> Optional[str]:
+    if minutes is None or minutes < 0 or minutes > 1440:
+        return None
+    return "%02d:%02d" % divmod(minutes, 60)
+
+
+def default_tariff() -> Dict[str, Any]:
+    return {"enabled": False, "segments": [dict(segment) for segment in DEFAULT_TARIFF_SEGMENTS]}
+
+
+def normalize_tariff(raw: Any) -> Dict[str, Any]:
+    """校验并整理峰谷方案。启用时必须恰好铺满 24 小时，且时段不重叠。"""
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValidationError({"tariff": "峰谷方案必须是对象"})
+    enabled = to_bool(raw.get("enabled"), False)
+    raw_segments = raw.get("segments")
+    if raw_segments is None:
+        raw_segments = DEFAULT_TARIFF_SEGMENTS
+    if not isinstance(raw_segments, list) or len(raw_segments) > 24:
+        raise ValidationError({"tariff": "峰谷时段必须是 1–24 条"})
+
+    segments: List[Dict[str, Any]] = []
+    for index, segment in enumerate(raw_segments, 1):
+        if not isinstance(segment, dict):
+            raise ValidationError({"tariff": "第 %d 条时段格式不正确" % index})
+        label = str(segment.get("label") or "平").strip()[:6] or "平"
+        start = parse_hhmm(segment.get("start"))
+        end = parse_hhmm(segment.get("end"), allow_24=True)
+        price = to_float(segment.get("price"), -1)
+        if start is None or end is None:
+            raise ValidationError({"tariff": "第 %d 条时段的开始/结束时间格式应为 HH:MM" % index})
+        if start >= end:
+            raise ValidationError({"tariff": "第 %d 条时段的结束时间必须晚于开始时间" % index})
+        if price < 0 or price > 100:
+            raise ValidationError({"tariff": "第 %d 条时段的电价需在 0–100 元/度之间" % index})
+        segments.append({"label": label, "start": start, "end": end, "price": round(price, 4)})
+
+    segments.sort(key=lambda item: item["start"])
+    if enabled:
+        if not segments:
+            raise ValidationError({"tariff": "启用峰谷电价时至少要有一条时段"})
+        cursor = 0
+        for segment in segments:
+            if segment["start"] > cursor:
+                raise ValidationError(
+                    {"tariff": "峰谷时段存在空档：%s–%s 未覆盖" % (format_hhmm(cursor), format_hhmm(segment["start"]))}
+                )
+            if segment["start"] < cursor:
+                raise ValidationError({"tariff": "峰谷时段存在重叠，请检查第 %s 段" % format_hhmm(segment["start"])})
+            cursor = segment["end"]
+        if cursor != 1440:
+            raise ValidationError({"tariff": "峰谷时段必须覆盖到 24:00（当前到 %s）" % format_hhmm(cursor)})
+
+    return {
+        "enabled": enabled,
+        "segments": [
+            {
+                "label": segment["label"],
+                "start": format_hhmm(segment["start"]),
+                "end": format_hhmm(segment["end"]),
+                "price": segment["price"],
+            }
+            for segment in segments
+        ],
+    }
+
+
+def tariff_average_price(segments: List[Dict[str, Any]]) -> float:
+    total_minutes = sum(int(segment["end"]) - int(segment["start"]) for segment in segments)
+    if total_minutes <= 0:
+        return 0.0
+    weighted = sum(
+        (int(segment["end"]) - int(segment["start"])) * float(segment["price"]) for segment in segments
+    )
+    return weighted / total_minutes
+
+
+def window_overlap_minutes(start: int, duration: int, segment_start: int, segment_end: int) -> int:
+    """计算一天内某个使用窗口与一个电价时段的重叠分钟数（可跨 24:00）。"""
+    duration = max(0, min(1440, duration))
+    if duration == 0:
+        return 0
+    end = start + duration
+    intervals = [(start, min(end, 1440))]
+    if end > 1440:
+        intervals.append((0, end - 1440))
+    total = 0
+    for left, right in intervals:
+        total += max(0, min(right, segment_end) - max(left, segment_start))
+    return total
+
+
 # --------------------------------------------------------------------------
 # 输入归一化 + 校验
 # --------------------------------------------------------------------------
@@ -188,6 +327,7 @@ def _electricity_defaults() -> Dict[str, Any]:
         "days_per_week": 7.0,
         "standby_w": 0.0,
         "price": None,
+        "start_time": None,
     }
 
 
@@ -210,6 +350,10 @@ def normalize_item(raw: Optional[Dict[str, Any]], settings: Optional[Dict[str, A
     category = str(raw.get("category") or "other").strip()
     if category not in CATEGORIES:
         category = "other"
+
+    subcategory = str(raw.get("subcategory") or "").strip()
+    if len(subcategory) > 24:
+        fields["subcategory"] = "二级标签最多 24 个字"
 
     purchase = parse_date(raw.get("purchase_date"))
     if purchase is None:
@@ -266,6 +410,12 @@ def normalize_item(raw: Optional[Dict[str, Any]], settings: Optional[Dict[str, A
     standby = to_float(electricity_raw.get("standby_w"), 0)
     elec_price_raw = electricity_raw.get("price")
     elec_price = None if elec_price_raw in (None, "") else to_float(elec_price_raw, -1)
+    start_time_raw = electricity_raw.get("start_time")
+    start_time_minutes = None
+    if start_time_raw not in (None, ""):
+        start_time_minutes = parse_hhmm(start_time_raw)
+        if start_time_minutes is None:
+            fields["start_time"] = "开始使用时间格式应为 HH:MM"
 
     if power_w < 0 or power_w > MAX_POWER_W:
         fields["power_w"] = "运行功率需在 0–100000 瓦之间"
@@ -287,6 +437,7 @@ def normalize_item(raw: Optional[Dict[str, Any]], settings: Optional[Dict[str, A
             "days_per_week": dpw,
             "standby_w": standby,
             "price": elec_price,
+            "start_time": format_hhmm(start_time_minutes),
         }
     )
 
@@ -300,6 +451,7 @@ def normalize_item(raw: Optional[Dict[str, Any]], settings: Optional[Dict[str, A
     return {
         "name": name,
         "category": category,
+        "subcategory": subcategory,
         "purchase_date": iso(purchase),  # type: ignore[arg-type]
         "price": money(price),
         "residual": money(residual),
@@ -315,6 +467,7 @@ def normalize_item(raw: Optional[Dict[str, Any]], settings: Optional[Dict[str, A
             "days_per_week": round(dpw, 2),
             "standby_w": round(standby, 1),
             "price": None if electricity["price"] is None else round(float(electricity["price"]), 4),
+            "start_time": electricity["start_time"],
         },
         "note": note,
         "archived": to_bool(raw.get("archived"), False),
@@ -377,17 +530,82 @@ def compute_item(
     dpw = clamp(to_float(elec.get("days_per_week"), 7), 0, 7)
     standby_w = max(0.0, to_float(elec.get("standby_w"), 0))
     if elec.get("price") in (None, ""):
-        price_per_kwh = to_float(settings.get("electricity_price"), 0.6)
+        flat_override = False
+        flat_price = to_float(settings.get("electricity_price"), 0.6)
     else:
-        price_per_kwh = to_float(elec.get("price"), 0.6)
+        flat_override = True
+        flat_price = to_float(elec.get("price"), 0.6)
+
+    try:
+        tariff = normalize_tariff(settings.get("tariff"))
+    except ValidationError:
+        tariff = {"enabled": False, "segments": []}
+    tariff_enabled = bool(tariff.get("enabled") and tariff.get("segments"))
+    raw_tariff_segments = tariff.get("segments") or []
+    tou_segments = []
+    for segment in raw_tariff_segments:
+        start = parse_hhmm(segment.get("start"))
+        end = parse_hhmm(segment.get("end"), allow_24=True)
+        if start is None or end is None:
+            continue
+        tou_segments.append(
+            {"label": str(segment.get("label") or "平"), "start": start, "end": end, "price": to_float(segment.get("price"), 0.0)}
+        )
+    average_tariff = tariff_average_price(tou_segments) if tariff_enabled else flat_price
+
+    start_minutes = parse_hhmm(elec.get("start_time"))
 
     if elec_enabled:
         weekly_run_hours = hours * dpw
         weekly_standby_hours = max(0.0, 168.0 - weekly_run_hours)
-        daily_kwh = (power_w * weekly_run_hours + standby_w * weekly_standby_hours) / 1000.0 / 7.0
+        run_kwh = power_w * weekly_run_hours / 1000.0 / 7.0
+        standby_kwh = standby_w * weekly_standby_hours / 1000.0 / 7.0
+        daily_kwh = run_kwh + standby_kwh
     else:
-        daily_kwh = 0.0
-    daily_elec_cost = daily_kwh * price_per_kwh
+        run_kwh = standby_kwh = daily_kwh = 0.0
+
+    use_tou = elec_enabled and tariff_enabled and not flat_override and bool(tou_segments)
+    breakdown = []
+    run_cost = 0.0
+    standby_cost = 0.0
+    if not elec_enabled:
+        daily_elec_cost = 0.0
+        electricity_mode = "off"
+    elif use_tou:
+        if start_minutes is not None and hours > 0:
+            duration = min(1440, int(round(hours * 60)))
+            for segment in tou_segments:
+                overlap = window_overlap_minutes(start_minutes, duration, segment["start"], segment["end"])
+                if overlap <= 0:
+                    continue
+                segment_kwh = power_w / 1000.0 * (overlap / 60.0) * dpw / 7.0
+                segment_cost = segment_kwh * segment["price"]
+                run_cost += segment_cost
+                breakdown.append(
+                    {
+                        "label": segment["label"],
+                        "minutes": overlap,
+                        "kwh": round(segment_kwh, 4),
+                        "cost": money(segment_cost),
+                    }
+                )
+            electricity_mode = "tou-window"
+        else:
+            run_cost = run_kwh * average_tariff
+            electricity_mode = "tou-average"
+        standby_cost = standby_kwh * average_tariff
+        daily_elec_cost = run_cost + standby_cost
+    else:
+        run_cost = run_kwh * flat_price
+        standby_cost = standby_kwh * flat_price
+        daily_elec_cost = run_cost + standby_cost
+        electricity_mode = "flat"
+        if daily_kwh > 0:
+            breakdown = [
+                {"label": "固定", "minutes": 0, "kwh": round(daily_kwh, 4), "cost": money(daily_elec_cost)}
+            ]
+
+    effective_price = (daily_elec_cost / daily_kwh) if daily_kwh > 0 else (average_tariff if use_tou else flat_price)
     monthly_kwh = daily_kwh * MONTH_DAYS
 
     other_daily = max(0.0, to_float(item.get("other_daily_cost"), 0))
@@ -454,11 +672,29 @@ def compute_item(
         "book_value": money(book_value),
         "depreciation_ratio": ratio(dep_ratio),
         "electricity_enabled": elec_enabled,
-        "electricity_price": round(price_per_kwh, 4),
+        "electricity_price": round(effective_price, 4),
+        "electricity_flat_price": round(flat_price, 4),
+        "tariff_enabled": tariff_enabled,
+        "tariff_mode": electricity_mode,
+        "electricity_start_time": format_hhmm(start_minutes),
+        "run_kwh": round(run_kwh, 4),
+        "standby_kwh": round(standby_kwh, 4),
         "daily_kwh": round(daily_kwh, 4),
         "daily_electricity_cost": money(daily_elec_cost),
         "accrued_electricity_cost": money(daily_elec_cost * elapsed),
         "monthly_kwh": round(monthly_kwh, 2),
+        "tariff": {
+            "mode": electricity_mode,
+            "enabled": tariff_enabled,
+            "start_time": format_hhmm(start_minutes),
+            "average_price": round(effective_price, 4),
+            "plan_average": round(average_tariff, 4),
+            "run_kwh": round(run_kwh, 4),
+            "standby_kwh": round(standby_kwh, 4),
+            "run_cost": money(run_cost),
+            "standby_cost": money(standby_cost),
+            "breakdown": breakdown,
+        },
         "yearly_electricity_cost": money(daily_elec_cost * 365),
         "other_daily_cost": money(other_daily),
         "daily_running_cost": money(daily_running),
@@ -616,6 +852,7 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
     raw = [
         {
             "name": "MacBook Air M3",
+            "subcategory": "电脑",
             "category": "digital",
             "purchase_date": days_ago(268),
             "price": 8999,
@@ -629,6 +866,7 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
         },
         {
             "name": "一级能效变频空调",
+            "subcategory": "空调",
             "category": "appliance",
             "purchase_date": days_ago(402),
             "price": 3299,
@@ -642,12 +880,13 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
                 "hours_per_day": 6,
                 "days_per_week": 5,
                 "standby_w": 1.5,
-                "price": 0.56,
+                "start_time": "19:00",
             },
             "note": "夏天开得多，按每周 5 天、每天 6 小时估。",
         },
         {
             "name": "全自动咖啡机",
+            "subcategory": "咖啡机",
             "category": "kitchen",
             "purchase_date": days_ago(196),
             "price": 2680,
@@ -663,12 +902,13 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
                 "hours_per_day": 0.4,
                 "days_per_week": 6,
                 "standby_w": 2,
-                "price": 0.6,
+                "start_time": "07:00",
             },
             "note": "替代每天一杯 24 元外卖咖啡，豆子和牛奶算 3.2 元/天。",
         },
         {
             "name": "人体工学椅",
+            "subcategory": "座椅",
             "category": "furniture",
             "purchase_date": days_ago(612),
             "price": 1899,
@@ -679,6 +919,7 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
         },
         {
             "name": "电动牙刷",
+            "subcategory": "个护",
             "category": "digital",
             "purchase_date": days_ago(455),
             "price": 399,
@@ -692,11 +933,13 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
                 "hours_per_day": 0.1,
                 "days_per_week": 7,
                 "standby_w": 0.2,
+                "start_time": "07:00",
             },
             "note": "刷头按每 3 个月一换摊进日均。",
         },
         {
             "name": "洗碗机",
+            "subcategory": "厨房电器",
             "category": "appliance",
             "purchase_date": days_ago(120),
             "price": 4599,
@@ -712,11 +955,13 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
                 "hours_per_day": 0.6,
                 "days_per_week": 6,
                 "standby_w": 0.5,
+                "start_time": "21:30",
             },
             "note": "少吵一次架也算回本。替代手洗的时间与洗洁精成本按 6 元/天。",
         },
         {
             "name": "空气炸锅",
+            "subcategory": "厨房电器",
             "category": "kitchen",
             "purchase_date": days_ago(760),
             "price": 329,
@@ -731,11 +976,13 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
                 "hours_per_day": 0.3,
                 "days_per_week": 3,
                 "standby_w": 0,
+                "start_time": "18:30",
             },
             "note": "替代外卖炸物，每周三次。",
         },
         {
             "name": "通勤自行车",
+            "subcategory": "自行车",
             "category": "transport",
             "purchase_date": days_ago(980),
             "price": 1699,
@@ -749,6 +996,7 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
         },
         {
             "name": "4K 显示器",
+            "subcategory": "电脑",
             "category": "digital",
             "purchase_date": days_ago(1340),
             "price": 2199,
@@ -761,6 +1009,7 @@ def demo_items(today: Optional[date] = None) -> List[Dict[str, Any]]:
                 "hours_per_day": 7,
                 "days_per_week": 5,
                 "standby_w": 0.3,
+                "start_time": "09:00",
             },
             "note": "已经用满 3 年多，看看日均降到多少了。",
         },

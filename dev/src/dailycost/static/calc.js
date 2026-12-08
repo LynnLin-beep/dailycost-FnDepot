@@ -29,6 +29,83 @@
   var MONTH_DAYS = 30.4375;
   var MAX_LIFE_DAYS = 365 * 200;
 
+  var DEFAULT_TARIFF_SEGMENTS = [
+    { label: "谷", start: "00:00", end: "08:00", price: 0.30 },
+    { label: "峰", start: "08:00", end: "12:00", price: 1.00 },
+    { label: "平", start: "12:00", end: "17:00", price: 0.65 },
+    { label: "峰", start: "17:00", end: "21:00", price: 1.00 },
+    { label: "平", start: "21:00", end: "24:00", price: 0.65 },
+  ];
+
+  var SUBCATEGORY_SUGGESTIONS = {
+    digital: ["手机", "电脑", "平板", "耳机", "相机", "穿戴", "存储", "配件"],
+    appliance: ["空调", "冰箱", "洗衣机", "厨房电器", "清洁电器", "影音电器", "生活电器"],
+    furniture: ["座椅", "桌柜", "床品", "收纳", "灯具", "其他"],
+    kitchen: ["锅具", "咖啡机", "小家电", "餐具", "水具", "其他"],
+    clothing: ["上衣", "裤装", "鞋靴", "配饰", "箱包", "其他"],
+    transport: ["自行车", "电动车", "汽车用品", "通勤装备", "其他"],
+    sport: ["健身器材", "户外装备", "球类", "运动服饰", "其他"],
+    entertainment: ["游戏", "影音", "玩具", "收藏", "其他"],
+    other: ["其他"],
+  };
+
+  function parseHHMM(value, allow24) {
+    if (value === null || value === undefined || value === "") return null;
+    var match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(String(value));
+    if (!match) return null;
+    var hour = Number(match[1]);
+    var minute = Number(match[2]);
+    if (minute > 59) return null;
+    if (hour === 24 && minute === 0 && allow24) return 1440;
+    if (hour >= 0 && hour < 24) return hour * 60 + minute;
+    return null;
+  }
+
+  function formatHHMM(minutes) {
+    if (minutes === null || minutes === undefined || minutes < 0 || minutes > 1440) return null;
+    var h = Math.floor(minutes / 60);
+    var m = minutes % 60;
+    return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+  }
+
+  function prepareTariff(raw) {
+    if (!raw || !raw.enabled || !Array.isArray(raw.segments)) return { enabled: false, segments: [] };
+    var segments = [];
+    raw.segments.forEach(function (segment) {
+      if (!segment || typeof segment !== "object") return;
+      var start = parseHHMM(segment.start, false);
+      var end = parseHHMM(segment.end, true);
+      var price = num(segment.price, -1);
+      if (start === null || end === null || start >= end || price < 0) return;
+      segments.push({ label: String(segment.label || "平"), start: start, end: end, price: price });
+    });
+    segments.sort(function (a, b) { return a.start - b.start; });
+    return { enabled: segments.length > 0, segments: segments };
+  }
+
+  function tariffAveragePrice(segments) {
+    var total = 0;
+    var weighted = 0;
+    segments.forEach(function (segment) {
+      var minutes = segment.end - segment.start;
+      total += minutes;
+      weighted += minutes * segment.price;
+    });
+    return total > 0 ? weighted / total : 0;
+  }
+
+  function overlapMinutes(start, duration, segmentStart, segmentEnd) {
+    duration = Math.max(0, Math.min(1440, duration));
+    if (!duration) return 0;
+    var intervals = [[start, Math.min(start + duration, 1440)]];
+    if (start + duration > 1440) intervals.push([0, start + duration - 1440]);
+    var total = 0;
+    intervals.forEach(function (pair) {
+      total += Math.max(0, Math.min(pair[1], segmentEnd) - Math.max(pair[0], segmentStart));
+    });
+    return total;
+  }
+
   function num(value, fallback) {
     if (fallback === undefined) fallback = 0;
     if (value === null || value === undefined || value === "") return fallback;
@@ -152,6 +229,7 @@
         days_per_week: raw.days_per_week,
         standby_w: raw.standby_w,
         price: raw.electricity_price,
+        start_time: raw.electricity_start_time,
       };
     }
     var elecEnabled = !!elec.enabled;
@@ -159,18 +237,63 @@
     var hours = clamp(num(elec.hours_per_day, 0), 0, 24);
     var dpw = clamp(num(elec.days_per_week, 7), 0, 7);
     var standbyW = Math.max(0, num(elec.standby_w, 0));
-    var pricePerKwh =
-      elec.price === null || elec.price === undefined || elec.price === ""
-        ? num(settings.electricity_price, 0.6)
-        : num(elec.price, 0.6);
+    var flatOverride = !(elec.price === null || elec.price === undefined || elec.price === "");
+    var flatPrice = flatOverride ? num(elec.price, 0.6) : num(settings.electricity_price, 0.6);
 
+    var tariff = prepareTariff(settings.tariff);
+    var averageTariff = tariff.enabled ? tariffAveragePrice(tariff.segments) : flatPrice;
+    var startMinutes = parseHHMM(elec.start_time, false);
+
+    var runKwh = 0;
+    var standbyKwh = 0;
     var dailyKwh = 0;
     if (elecEnabled) {
       var weeklyRun = hours * dpw;
       var weeklyStandby = Math.max(0, 168 - weeklyRun);
-      dailyKwh = (powerW * weeklyRun + standbyW * weeklyStandby) / 1000 / 7;
+      runKwh = powerW * weeklyRun / 1000 / 7;
+      standbyKwh = standbyW * weeklyStandby / 1000 / 7;
+      dailyKwh = runKwh + standbyKwh;
     }
-    var dailyElecCost = dailyKwh * pricePerKwh;
+
+    var useTou = elecEnabled && tariff.enabled && !flatOverride && tariff.segments.length > 0;
+    var breakdown = [];
+    var runCost = 0;
+    var standbyCost = 0;
+    var dailyElecCost = 0;
+    var tariffMode = "off";
+    if (elecEnabled && useTou) {
+      if (startMinutes !== null && hours > 0) {
+        var duration = Math.min(1440, Math.round(hours * 60));
+        tariff.segments.forEach(function (segment) {
+          var overlap = overlapMinutes(startMinutes, duration, segment.start, segment.end);
+          if (overlap <= 0) return;
+          var segmentKwh = powerW / 1000 * (overlap / 60) * dpw / 7;
+          var segmentCost = segmentKwh * segment.price;
+          runCost += segmentCost;
+          breakdown.push({
+            label: segment.label,
+            minutes: overlap,
+            kwh: Math.round(segmentKwh * 10000) / 10000,
+            cost: money(segmentCost),
+          });
+        });
+        tariffMode = "tou-window";
+      } else {
+        runCost = runKwh * averageTariff;
+        tariffMode = "tou-average";
+      }
+      standbyCost = standbyKwh * averageTariff;
+      dailyElecCost = runCost + standbyCost;
+    } else if (elecEnabled) {
+      runCost = runKwh * flatPrice;
+      standbyCost = standbyKwh * flatPrice;
+      dailyElecCost = runCost + standbyCost;
+      tariffMode = "flat";
+      if (dailyKwh > 0) {
+        breakdown = [{ label: "固定", minutes: 0, kwh: Math.round(dailyKwh * 10000) / 10000, cost: money(dailyElecCost) }];
+      }
+    }
+    var pricePerKwh = dailyKwh > 0 ? dailyElecCost / dailyKwh : (useTou ? averageTariff : flatPrice);
     var monthlyKwh = dailyKwh * MONTH_DAYS;
 
     var otherDaily = Math.max(0, num(raw.other_daily_cost, 0));
@@ -236,11 +359,29 @@
       depreciation_ratio: ratio(depRatio),
       electricity_enabled: elecEnabled,
       electricity_price: Math.round(pricePerKwh * 10000) / 10000,
+      electricity_flat_price: Math.round(flatPrice * 10000) / 10000,
+      tariff_enabled: tariff.enabled,
+      tariff_mode: tariffMode,
+      electricity_start_time: formatHHMM(startMinutes),
+      run_kwh: Math.round(runKwh * 10000) / 10000,
+      standby_kwh: Math.round(standbyKwh * 10000) / 10000,
       daily_kwh: Math.round(dailyKwh * 10000) / 10000,
       daily_electricity_cost: money(dailyElecCost),
       accrued_electricity_cost: money(dailyElecCost * elapsed),
       monthly_kwh: Math.round(monthlyKwh * 100) / 100,
       yearly_electricity_cost: money(dailyElecCost * 365),
+      tariff: {
+        mode: tariffMode,
+        enabled: tariff.enabled,
+        start_time: formatHHMM(startMinutes),
+        average_price: Math.round(pricePerKwh * 10000) / 10000,
+        plan_average: Math.round(averageTariff * 10000) / 10000,
+        run_kwh: Math.round(runKwh * 10000) / 10000,
+        standby_kwh: Math.round(standbyKwh * 10000) / 10000,
+        run_cost: money(runCost),
+        standby_cost: money(standbyCost),
+        breakdown: breakdown,
+      },
       other_daily_cost: money(otherDaily),
       daily_running_cost: money(dailyRunning),
       daily_total_cost: money(dailyTotal),
@@ -349,6 +490,8 @@
   return {
     CATEGORIES: CATEGORIES,
     LIFE_UNITS: LIFE_UNITS,
+    SUBCATEGORY_SUGGESTIONS: SUBCATEGORY_SUGGESTIONS,
+    DEFAULT_TARIFF_SEGMENTS: DEFAULT_TARIFF_SEGMENTS,
     MONTH_DAYS: MONTH_DAYS,
     computeItem: computeItem,
     summarize: summarize,

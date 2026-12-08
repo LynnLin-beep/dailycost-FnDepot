@@ -1,6 +1,6 @@
 # 日摊 · 设计说明
 
-> 版本 1.0.0 · 2026-12-07
+> 版本 1.1.0 · 2026-12-09
 >
 > 这份文档记录 v1 的目标、数据模型、计算口径、架构取舍与验收方式，方便后续维护者在不破坏既有语义的前提下扩展。
 
@@ -42,18 +42,25 @@ depreciation_ratio = accrued_dep / depreciable   (depreciable = 0 时为 1)
 
 `residual` 必须 ≤ `price`；`days_expected ≥ 1`。
 
-### 2.3 电费
+### 2.3 电费与峰谷定价
 
 ```
 weekly_run_hours     = hours_per_day × days_per_week
 weekly_standby_hours = max(0, 168 − weekly_run_hours)
-daily_kwh            = (power_w × weekly_run_hours + standby_w × weekly_standby_hours) / 1000 / 7
-daily_electricity    = daily_kwh × price_per_kwh
+run_kwh              = power_w × weekly_run_hours / 1000 / 7
+standby_kwh          = standby_w × weekly_standby_hours / 1000 / 7
+daily_kwh            = run_kwh + standby_kwh
 ```
 
-- 未开启电器时全部为 0；
-- `price_per_kwh` 优先取物品自身，否则取设置中的默认电价；
-- 每月按 30.4375 天、每年按 365 天折算。
+- 未开启电器时全部为 0；每月按 30.4375 天、每年按 365 天折算。
+- **固定电价**：`daily_electricity = daily_kwh × price`；`price` 优先取物品自身，否则取设置中的默认固定电价。
+- **峰谷电价**：设置中维护 `segments`（label / start / end / price），启用时必须恰好覆盖 00:00–24:00 且不重叠。
+  - 物品填了 `electricity.start_time`：把每天运行窗口（可跨 24:00）与各时段求重叠，分别计价：
+    `run_cost = Σ(overlap_hours × power_w / 1000 × segment.price)`；按 `days_per_week / 7` 折算到日均。
+  - 未填开始时间：`run_cost = run_kwh × 全天时间加权平均电价`。
+  - 待机：`standby_cost = standby_kwh × 全天平均电价`。
+  - 物品显式填写 `electricity.price` 时，固定电价覆盖峰谷方案。
+  - `calc.tariff` 输出 `mode`、`average_price`、`run_kwh`、`standby_kwh`、`run_cost`、`standby_cost` 与分时段 `breakdown`。
 
 ### 2.4 回本
 
@@ -77,11 +84,15 @@ payback_date     = purchase_date + ceil(price / net_daily_saving) − 1   (net >
 
 净省 ≤ 0 时不产生回本日，进度为 0，界面如实显示「不会回本」。
 
-### 2.5 汇总
+### 2.5 一二级标签
+
+一级标签为固定九类，决定图标、首页构成与主筛选；二级标签为可选自由文本（≤24 字），用于细分（电脑 / 空调 / 咖啡机…），支持建议值、按二级筛选与搜索匹配。
+
+### 2.6 汇总
 
 汇总只统计未归档物品：总投入、账面剩余、已回本、日均折旧 / 电费 / 耗材、日均用电、累计成本、本月与今年估算、分类构成、成本 Top 5。
 
-### 2.6 边界处理
+### 2.7 边界处理
 
 | 情况 | 行为 |
 | --- | --- |
@@ -119,13 +130,14 @@ Python 标准库 HTTP 服务（web.py）
 
 ## 4. 数据模型
 
-`items` 表（节选）：
+`items` 表（节选，v1.1 新增 `subcategory` 与 `electricity_start_time`）：
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | TEXT PK | uuid4 hex |
 | name | TEXT | 1–80 字 |
-| category | TEXT | digital / appliance / furniture / kitchen / clothing / transport / sport / entertainment / other |
+| category | TEXT | 一级标签：digital / appliance / furniture / kitchen / clothing / transport / sport / entertainment / other |
+| subcategory | TEXT | 二级标签，自由文本（如 电脑 / 空调 / 咖啡机） |
 | purchase_date | TEXT | `YYYY-MM-DD` |
 | price / residual | REAL | 元 |
 | life_value / life_unit | REAL / TEXT | 天 / 月 / 年 |
@@ -134,11 +146,12 @@ Python 标准库 HTTP 服务（web.py）
 | other_daily_cost | REAL | 耗材 / 维护日均 |
 | electricity_enabled | INTEGER | 0/1 |
 | power_w / hours_per_day / days_per_week / standby_w | REAL | 电器参数 |
+| electricity_start_time | TEXT NULL | 每天开始使用时间（HH:MM），用于峰谷窗口计价 |
 | electricity_price | REAL NULL | 为空则用设置默认 |
 | archived / is_demo | INTEGER | 归档 / 示例标记 |
 | created_at / updated_at | INTEGER | Unix 秒 |
 
-`settings` 表为 key/value（JSON 值）：`electricity_price`、`payback_mode`、`currency`。
+`settings` 表为 key/value（JSON 值）：`electricity_price`、`payback_mode`、`currency`、`tariff`（enabled + segments）。
 
 ## 5. API
 
@@ -177,11 +190,11 @@ Python 标准库 HTTP 服务（web.py）
 
 ## 7. 测试策略
 
-- **计算**：40 条单元测试，覆盖闰年、月底、未来购买、残值、封顶、负净省、周使用天数、待机功率等；
-- **存储**：18 条，覆盖 CRUD、设置、导入导出、示例、重置、持久化；
+- **计算**：50 条单元测试，覆盖闰年、月底、未来购买、残值、封顶、负净省、峰谷窗口/跨零点/平均价、待机功率等；
+- **存储**：21 条，覆盖 CRUD、设置、峰谷方案校验、v1→v2 迁移、导入导出、示例、重置、持久化；
 - **接口**：27 条，覆盖路由、校验、静态资源、路径穿越、安全头、keep-alive body 污染回归；
 - **打包 / 源索引**：6 条；**UI 静态检查**：9 条；
-- **前端一致性**：`node tests/js_calc.test.mjs`，88 组向量、3168 个字段与 Python 逐项比对；
+- **前端一致性**：`node tests/js_calc.test.mjs`，94 组向量、5247 个字段与 Python 逐项比对；
 - **端到端**：Playwright 真浏览器走完「新建 → 详情 → 编辑 → 设置 → 归档 → 归档箱 → 删除 → 示例 → 导入 → 主题 → 移动端」，并断言无控制台错误；
 - **视觉回归**：`dev/scripts/screenshot.mjs` 输出桌面 / 深色 / 手机共 14 张截图。
 

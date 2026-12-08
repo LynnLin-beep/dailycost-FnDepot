@@ -217,7 +217,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(status, 200)
         text = raw.decode("utf-8")
         self.assertTrue(text.startswith("\ufeff"))
-        self.assertIn("名称,分类,购买日期", text)
+        self.assertIn("名称,一级标签,二级标签,购买日期", text)
         self.assertIn("机械键盘", text)
 
     def test_import(self):

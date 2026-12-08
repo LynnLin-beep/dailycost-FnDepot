@@ -67,7 +67,7 @@ class UiTests(unittest.TestCase):
 
     def test_calc_mirror_exports(self):
         js = self.read("calc.js")
-        for name in ("computeItem", "summarize", "lifeToDays"):
+        for name in ("computeItem", "summarize", "lifeToDays", "SUBCATEGORY_SUGGESTIONS", "DEFAULT_TARIFF_SEGMENTS"):
             self.assertIn(name + ":", js)
         self.assertIn("MONTH_DAYS", js)
         self.assertIn("payback_mode", js)
@@ -89,6 +89,8 @@ class UiTests(unittest.TestCase):
             "f-standby",
             "f-elec-price",
             "f-alt",
+            "f-subcat",
+            "f-elec-start",
             "f-note",
         ):
             self.assertIn(field, js)

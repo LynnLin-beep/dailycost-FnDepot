@@ -143,7 +143,8 @@ class App:
         writer.writerow(
             [
                 "名称",
-                "分类",
+                "一级标签",
+                "二级标签",
                 "购买日期",
                 "价格(元)",
                 "残值(元)",
@@ -151,6 +152,8 @@ class App:
                 "已用天数",
                 "日折旧(元)",
                 "日电费(元)",
+                "计费方式",
+                "用电时段",
                 "日均总成本(元)",
                 "累计成本(元)",
                 "回本口径",
@@ -166,6 +169,7 @@ class App:
                 [
                     item["name"],
                     calc.CATEGORIES.get(item.get("category"), "其他"),
+                    item.get("subcategory") or "",
                     item["purchase_date"],
                     "%.2f" % calc.to_float(item["price"]),
                     "%.2f" % calc.to_float(item["residual"]),
@@ -173,6 +177,13 @@ class App:
                     c["days_owned"],
                     "%.2f" % c["daily_depreciation"],
                     "%.2f" % c["daily_electricity_cost"],
+                    {
+                        "tou-window": "峰谷（按时段）",
+                        "tou-average": "峰谷（全天平均）",
+                        "flat": "固定单价",
+                        "off": "未用电",
+                    }.get(c.get("tariff_mode", "flat"), c.get("tariff_mode", "")),
+                    c.get("electricity_start_time") or "",
                     "%.2f" % c["daily_total_cost"],
                     "%.2f" % c["accrued_total_cost"],
                     calc.PAYBACK_MODES.get(c["payback_mode"], c["payback_mode"]),

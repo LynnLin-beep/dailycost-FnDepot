@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import sqlite3
 import time
@@ -18,12 +19,13 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from . import calc
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 ITEM_COLUMNS = (
     "id",
     "name",
     "category",
+    "subcategory",
     "purchase_date",
     "price",
     "residual",
@@ -38,6 +40,7 @@ ITEM_COLUMNS = (
     "days_per_week",
     "standby_w",
     "electricity_price",
+    "electricity_start_time",
     "note",
     "archived",
     "is_demo",
@@ -50,6 +53,7 @@ CREATE TABLE IF NOT EXISTS items (
     id                  TEXT PRIMARY KEY,
     name                TEXT NOT NULL,
     category            TEXT NOT NULL DEFAULT 'other',
+    subcategory         TEXT NOT NULL DEFAULT '',
     purchase_date       TEXT NOT NULL,
     price               REAL NOT NULL DEFAULT 0,
     residual            REAL NOT NULL DEFAULT 0,
@@ -64,6 +68,7 @@ CREATE TABLE IF NOT EXISTS items (
     days_per_week       REAL NOT NULL DEFAULT 7,
     standby_w           REAL NOT NULL DEFAULT 0,
     electricity_price   REAL,
+    electricity_start_time TEXT,
     note                TEXT NOT NULL DEFAULT '',
     archived            INTEGER NOT NULL DEFAULT 0,
     is_demo             INTEGER NOT NULL DEFAULT 0,
@@ -132,6 +137,14 @@ class Store:
             conn.execute("PRAGMA journal_mode = WAL")
             conn.execute("PRAGMA synchronous = NORMAL")
             conn.executescript(_SCHEMA)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(items)")}
+            migrations = {
+                "subcategory": "TEXT NOT NULL DEFAULT ''",
+                "electricity_start_time": "TEXT",
+            }
+            for name, ddl in migrations.items():
+                if name not in columns:
+                    conn.execute("ALTER TABLE items ADD COLUMN %s %s" % (name, ddl))
             version = conn.execute("PRAGMA user_version").fetchone()[0]
             if version < SCHEMA_VERSION:
                 conn.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
@@ -146,6 +159,7 @@ class Store:
             "id": row["id"],
             "name": row["name"],
             "category": row["category"],
+            "subcategory": row["subcategory"],
             "purchase_date": row["purchase_date"],
             "price": row["price"],
             "residual": row["residual"],
@@ -166,6 +180,7 @@ class Store:
                 "days_per_week": row["days_per_week"],
                 "standby_w": row["standby_w"],
                 "price": row["electricity_price"],
+                "start_time": row["electricity_start_time"],
             },
         }
 
@@ -176,6 +191,7 @@ class Store:
             "id": item_id,
             "name": item["name"],
             "category": item["category"],
+            "subcategory": item.get("subcategory") or "",
             "purchase_date": item["purchase_date"],
             "price": item["price"],
             "residual": item["residual"],
@@ -190,6 +206,7 @@ class Store:
             "days_per_week": float(elec.get("days_per_week") if elec.get("days_per_week") is not None else 7),
             "standby_w": float(elec.get("standby_w") or 0),
             "electricity_price": elec.get("price"),
+            "electricity_start_time": elec.get("start_time"),
             "note": item.get("note") or "",
             "archived": 1 if item.get("archived") else 0,
             "is_demo": 1 if is_demo else 0,
@@ -285,7 +302,7 @@ class Store:
 
     @staticmethod
     def _sanitize_settings(settings: Dict[str, Any]) -> Dict[str, Any]:
-        clean = dict(calc.DEFAULT_SETTINGS)
+        clean = copy.deepcopy(calc.DEFAULT_SETTINGS)
         clean.update({k: v for k, v in settings.items() if k in calc.DEFAULT_SETTINGS})
         price = calc.to_float(clean.get("electricity_price"), 0.6)
         clean["electricity_price"] = round(calc.clamp(price, 0.0, 100.0), 4)
@@ -293,6 +310,10 @@ class Store:
             clean["payback_mode"] = "usage"
         if clean.get("currency") not in ("CNY",):
             clean["currency"] = "CNY"
+        try:
+            clean["tariff"] = calc.normalize_tariff(clean.get("tariff"))
+        except calc.ValidationError:
+            clean["tariff"] = calc.default_tariff()
         return clean
 
     def update_settings(self, patch: Dict[str, Any]) -> Dict[str, Any]:
@@ -304,6 +325,8 @@ class Store:
             allowed["electricity_price"] = round(price, 4)
         if "payback_mode" in allowed and allowed["payback_mode"] not in calc.PAYBACK_MODES:
             raise calc.ValidationError({"payback_mode": "未知的回本口径"})
+        if "tariff" in allowed:
+            allowed["tariff"] = calc.normalize_tariff(allowed["tariff"])
         with self._write() as conn:
             for key, value in allowed.items():
                 conn.execute(

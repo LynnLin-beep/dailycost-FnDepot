@@ -204,6 +204,128 @@ class ElectricityTests(unittest.TestCase):
         self.assertAlmostEqual(c["lifetime_total_cost"], 365 + 1.85 * 365)
 
 
+class TariffTests(unittest.TestCase):
+    TARIFF = {
+        "enabled": True,
+        "segments": [
+            {"label": "谷", "start": "00:00", "end": "08:00", "price": 0.30},
+            {"label": "峰", "start": "08:00", "end": "12:00", "price": 1.00},
+            {"label": "平", "start": "12:00", "end": "17:00", "price": 0.65},
+            {"label": "峰", "start": "17:00", "end": "21:00", "price": 1.00},
+            {"label": "平", "start": "21:00", "end": "24:00", "price": 0.65},
+        ],
+    }
+
+    def settings(self):
+        return {"electricity_price": 0.6, "tariff": self.TARIFF}
+
+    def electric(self, **overrides):
+        payload = {
+            "name": "峰谷测试",
+            "purchase_date": "2026-01-01",
+            "price": 1000,
+            "life_value": 10,
+            "life_unit": "year",
+            "electricity": {
+                "enabled": True,
+                "power_w": 1000,
+                "hours_per_day": 4,
+                "days_per_week": 7,
+                "standby_w": 0,
+                "start_time": "19:00",
+            },
+        }
+        payload.update(overrides)
+        return calc.compute_item(calc.normalize_item(payload), today=TODAY, settings=self.settings())
+
+    def test_all_valley_window(self):
+        item = self.electric(
+            electricity={"enabled": True, "power_w": 1000, "hours_per_day": 8, "days_per_week": 7, "standby_w": 0, "start_time": "00:00"}
+        )
+        c = item["calc"]
+        self.assertEqual(c["tariff_mode"], "tou-window")
+        self.assertAlmostEqual(c["daily_kwh"], 8.0)
+        self.assertAlmostEqual(c["daily_electricity_cost"], 2.4)
+        self.assertAlmostEqual(c["tariff"]["average_price"], 0.3)
+        self.assertEqual(c["tariff"]["breakdown"][0]["label"], "谷")
+        self.assertAlmostEqual(c["tariff"]["run_cost"], 2.4)
+
+    def test_peak_and_flat_window(self):
+        c = self.electric()["calc"]
+        self.assertAlmostEqual(c["daily_kwh"], 4.0)
+        self.assertAlmostEqual(c["daily_electricity_cost"], 3.3)
+        self.assertAlmostEqual(c["tariff"]["run_cost"], 3.3)
+        self.assertAlmostEqual(c["tariff"]["average_price"], 0.825)
+        labels = {row["label"]: row for row in c["tariff"]["breakdown"]}
+        self.assertAlmostEqual(labels["峰"]["cost"], 2.0)
+        self.assertAlmostEqual(labels["平"]["cost"], 1.3)
+
+    def test_window_wraps_midnight(self):
+        item = self.electric(electricity={"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0, "start_time": "22:00"})
+        c = item["calc"]
+        self.assertAlmostEqual(c["daily_electricity_cost"], 1.9)
+        labels = {row["label"]: row for row in c["tariff"]["breakdown"]}
+        self.assertAlmostEqual(labels["平"]["cost"], 1.3)
+        self.assertAlmostEqual(labels["谷"]["cost"], 0.6)
+
+    def test_no_start_time_uses_weighted_average(self):
+        item = self.electric(electricity={"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0})
+        c = item["calc"]
+        self.assertEqual(c["tariff_mode"], "tou-average")
+        self.assertAlmostEqual(c["tariff"]["average_price"], 0.65)
+        self.assertAlmostEqual(c["daily_electricity_cost"], 2.6)
+        self.assertEqual(c["tariff"]["breakdown"], [])
+
+    def test_standby_uses_average_price(self):
+        item = self.electric(electricity={"enabled": True, "power_w": 0, "hours_per_day": 0, "days_per_week": 7, "standby_w": 100})
+        c = item["calc"]
+        self.assertAlmostEqual(c["standby_kwh"], 2.4)
+        self.assertAlmostEqual(c["tariff"]["standby_cost"], 1.56)
+        self.assertAlmostEqual(c["daily_electricity_cost"], 1.56)
+
+    def test_flat_override_ignores_tariff(self):
+        item = self.electric(electricity={"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0, "price": 0.5, "start_time": "19:00"})
+        c = item["calc"]
+        self.assertEqual(c["tariff_mode"], "flat")
+        self.assertAlmostEqual(c["daily_electricity_cost"], 2.0)
+        self.assertAlmostEqual(c["electricity_price"], 0.5)
+        self.assertEqual(c["tariff"]["breakdown"][0]["label"], "固定")
+
+    def test_weekly_schedule_scales_window(self):
+        item = self.electric(electricity={"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 5, "standby_w": 0, "start_time": "19:00"})
+        c = item["calc"]
+        self.assertAlmostEqual(c["daily_kwh"], 20 / 7, places=3)
+        self.assertAlmostEqual(c["daily_electricity_cost"], round(3.3 * 5 / 7, 2))
+
+
+class TagTests(unittest.TestCase):
+    def test_subcategory_is_kept(self):
+        item = calc.normalize_item(
+            {"name": "x", "purchase_date": "2026-01-01", "price": 1, "life_value": 1, "category": "digital", "subcategory": "电脑"}
+        )
+        self.assertEqual(item["subcategory"], "电脑")
+
+    def test_subcategory_too_long(self):
+        with self.assertRaises(calc.ValidationError) as ctx:
+            calc.normalize_item(
+                {"name": "x", "purchase_date": "2026-01-01", "price": 1, "life_value": 1, "subcategory": "字" * 25}
+            )
+        self.assertIn("subcategory", ctx.exception.fields)
+
+    def test_start_time_validation(self):
+        with self.assertRaises(calc.ValidationError) as ctx:
+            calc.normalize_item(
+                {
+                    "name": "x",
+                    "purchase_date": "2026-01-01",
+                    "price": 1,
+                    "life_value": 1,
+                    "electricity": {"enabled": True, "power_w": 10, "start_time": "25:00"},
+                }
+            )
+        self.assertIn("start_time", ctx.exception.fields)
+
+
 class PaybackModeTests(unittest.TestCase):
     def test_saving_mode_counts_cumulative_savings(self):
         item = make(

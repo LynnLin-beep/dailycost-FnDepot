@@ -33,6 +33,7 @@ await page.click('a[href="#/new"]');
 await page.waitForSelector("#f-name");
 await page.fill("#f-name", "测试咖啡机");
 await page.click('[data-cat="kitchen"]');
+await page.fill("#f-subcat", "咖啡机");
 await page.fill("#f-price", "2400");
 await page.fill("#f-residual", "400");
 await page.fill("#f-life", "4");
@@ -47,7 +48,6 @@ await page.fill("#f-power", "1350");
 await page.fill("#f-hours", "0.5");
 await page.fill("#f-days", "6");
 await page.fill("#f-standby", "2");
-await page.fill("#f-elec-price", "0.6");
 await page.click('[data-mode="saving"]');
 await page.fill("#f-alt", "20");
 await page.waitForTimeout(250);
@@ -61,6 +61,7 @@ await page.click("#save-button");
 await page.waitForURL(/#\/item\//);
 await page.waitForSelector(".ring");
 assert.equal(await text(page, ".detail-title h1"), "测试咖啡机");
+assert.match(await text(page, "#main"), /厨具 · 咖啡机/);
 const detailDaily = await text(page, ".metric-value");
 console.log("✓ 保存并进入详情，日均", detailDaily);
 
@@ -90,14 +91,25 @@ console.log("✓ 编辑保存");
 await page.click('a[data-nav="settings"]');
 await page.waitForSelector("#s-price");
 await page.fill("#s-price", "0.7");
+await page.evaluate(() => {
+  const el = document.querySelector("#s-tariff-enabled");
+  el.checked = true;
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+});
 await page.click('[data-action="save-settings"]');
-await page.waitForTimeout(300);
+await page.waitForTimeout(500);
 assert.match(await text(page, "#toast-region"), /设置已保存/);
-console.log("✓ 设置保存");
+console.log("✓ 设置保存（启用峰谷）");
+
+await page.goto(itemUrl, { waitUntil: "networkidle" });
+await page.waitForSelector(".ring");
+assert.match(await text(page, "#main"), /峰谷平均/);
+assert.match(await text(page, "#main"), /峰谷明细/);
+console.log("✓ 峰谷电费明细");
 
 // 刷新后仍在
 await page.reload({ waitUntil: "networkidle" });
-await page.waitForSelector("#s-price");
+await page.waitForSelector(".ring");
 await page.goto(base + "/#/", { waitUntil: "networkidle" });
 await page.waitForSelector(".hero-number strong");
 assert.match(await text(page, ".hero-number strong"), /^\d/);

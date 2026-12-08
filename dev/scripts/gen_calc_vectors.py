@@ -20,6 +20,17 @@ from dailycost import calc  # noqa: E402
 
 TODAY = date(2026, 12, 7)
 
+TARIFF = {
+    "enabled": True,
+    "segments": [
+        {"label": "谷", "start": "00:00", "end": "08:00", "price": 0.30},
+        {"label": "峰", "start": "08:00", "end": "12:00", "price": 1.00},
+        {"label": "平", "start": "12:00", "end": "17:00", "price": 0.65},
+        {"label": "峰", "start": "17:00", "end": "21:00", "price": 1.00},
+        {"label": "平", "start": "21:00", "end": "24:00", "price": 0.65},
+    ],
+}
+
 
 def case(name, payload, settings=None, today=None):
     raw = calc.normalize_item(payload, settings or {})
@@ -54,6 +65,7 @@ def random_cases(count=80, seed=20261207):
         payload = {
             "name": "随机物品 %d" % index,
             "category": rng.choice(categories),
+            "subcategory": rng.choice(["电脑", "空调", "厨房电器", "座椅", ""]),
             "purchase_date": purchase.isoformat(),
             "price": price,
             "residual": residual,
@@ -69,11 +81,13 @@ def random_cases(count=80, seed=20261207):
                 "days_per_week": rng.choice([0, 1, 2, 3, 5, 6, 7]),
                 "standby_w": round(rng.uniform(0, 30), 1),
                 "price": rng.choice([None, None, 0.28, 0.56, 0.6, 0.88]),
+                "start_time": rng.choice([None, None, "00:00", "07:00", "09:00", "18:30", "19:00", "21:30", "22:00"]),
             },
         }
         settings = {
             "electricity_price": rng.choice([0.3, 0.5, 0.6, 0.75]),
             "payback_mode": rng.choice(modes),
+            "tariff": TARIFF if rng.random() < 0.5 else {"enabled": False, "segments": TARIFF["segments"]},
         }
         try:
             cases.append(case("random-%d" % index, payload, settings))
@@ -178,6 +192,76 @@ def main():
             },
         ),
     ]
+    for name, payload in (
+        (
+            "tariff-valley",
+            {
+                "name": "谷段",
+                "purchase_date": "2025-06-01",
+                "price": 3000,
+                "life_value": 8,
+                "life_unit": "year",
+                "electricity": {"enabled": True, "power_w": 1000, "hours_per_day": 8, "days_per_week": 7, "standby_w": 0, "start_time": "00:00"},
+            },
+        ),
+        (
+            "tariff-peak",
+            {
+                "name": "峰平",
+                "purchase_date": "2025-06-01",
+                "price": 3000,
+                "life_value": 8,
+                "life_unit": "year",
+                "electricity": {"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0, "start_time": "19:00"},
+            },
+        ),
+        (
+            "tariff-wrap",
+            {
+                "name": "跨零点",
+                "purchase_date": "2025-06-01",
+                "price": 3000,
+                "life_value": 8,
+                "life_unit": "year",
+                "electricity": {"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0, "start_time": "22:00"},
+            },
+        ),
+        (
+            "tariff-average",
+            {
+                "name": "平均",
+                "purchase_date": "2025-06-01",
+                "price": 3000,
+                "life_value": 8,
+                "life_unit": "year",
+                "electricity": {"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0},
+            },
+        ),
+        (
+            "tariff-standby",
+            {
+                "name": "待机",
+                "purchase_date": "2025-06-01",
+                "price": 3000,
+                "life_value": 8,
+                "life_unit": "year",
+                "electricity": {"enabled": True, "power_w": 0, "hours_per_day": 0, "days_per_week": 7, "standby_w": 100},
+            },
+        ),
+        (
+            "tariff-flat-override",
+            {
+                "name": "固定价",
+                "purchase_date": "2025-06-01",
+                "price": 3000,
+                "life_value": 8,
+                "life_unit": "year",
+                "electricity": {"enabled": True, "power_w": 1000, "hours_per_day": 4, "days_per_week": 7, "standby_w": 0, "price": 0.5, "start_time": "19:00"},
+            },
+        ),
+    ):
+        cases.append(case(name, payload, {"electricity_price": 0.6, "tariff": TARIFF}))
+
     cases.extend(random_cases())
     out = ROOT / "tests" / "fixtures" / "calc_vectors.json"
     out.parent.mkdir(parents=True, exist_ok=True)

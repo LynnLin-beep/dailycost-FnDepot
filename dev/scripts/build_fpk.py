@@ -151,7 +151,8 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
         "schema_version": "2",
         "source_info": {
             "name": "日摊 · 应用源",
-            "author": "日摊",
+            "author": "LynnLin-beep",
+            "homepage": "https://github.com/LynnLin-beep/dailycost-FnDepot",
             "description": "把购买价格摊到每一天的 fnOS 应用源（FnDepot V2）。",
         },
         "apps": {},
@@ -161,13 +162,22 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
             index = json.loads(index_path.read_text(encoding="utf-8"))
         except ValueError:
             pass
+    index.setdefault("source_info", {}).update(
+        {
+            "name": "日摊 · 应用源",
+            "author": "LynnLin-beep",
+            "homepage": "https://github.com/LynnLin-beep/dailycost-FnDepot",
+            "description": "把购买价格摊到每一天的 fnOS 应用源（FnDepot V2）。",
+        }
+    )
     app = index.setdefault("apps", {}).setdefault("dailycost", {})
     app.update(
         {
             "display_name": "日摊 · 生活成本账本",
             "desc": "记录购买时间、价格与预计使用时长，算出日均生活成本、电费与已回本进度。",
             "platform": ["all"],
-            "maintainer": "日摊",
+            "maintainer": "LynnLin-beep",
+            "maintainer_url": "https://github.com/LynnLin-beep",
             "run_as": "package",
             "install_type": "",
             "is_docker": False,

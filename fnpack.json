@@ -2,8 +2,9 @@
   "schema_version": "2",
   "source_info": {
     "name": "日摊 · 应用源",
-    "author": "日摊",
-    "description": "把购买价格摊到每一天的 fnOS 应用源（FnDepot V2）。"
+    "author": "LynnLin-beep",
+    "description": "把购买价格摊到每一天的 fnOS 应用源（FnDepot V2）。",
+    "homepage": "https://github.com/LynnLin-beep/dailycost-FnDepot"
   },
   "apps": {
     "dailycost": {
@@ -12,7 +13,7 @@
       "platform": [
         "all"
       ],
-      "maintainer": "日摊",
+      "maintainer": "LynnLin-beep",
       "run_as": "package",
       "install_type": "",
       "is_docker": false,
@@ -25,13 +26,13 @@
       "releases": {
         "1.0.0": {
           "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
-          "updated_at": "2026-12-08T00:43:59+08:00",
+          "updated_at": "2026-12-09T01:18:55+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
               "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
-              "sha256": "f9d88de754c61044278780a6865ba39d1cb751c50ba8f7ad968c3ff6158c8f5d",
-              "size": 93043
+              "sha256": "79efc9e50e3e28c8f7fe43e694977068ff9d9b6da45e09763196d5c51a4dd2fe",
+              "size": 93041
             }
           }
         }
@@ -42,7 +43,8 @@
         "./dailycost/Preview/3.png",
         "./dailycost/Preview/4.png",
         "./dailycost/Preview/5.png"
-      ]
+      ],
+      "maintainer_url": "https://github.com/LynnLin-beep"
     }
   }
 }

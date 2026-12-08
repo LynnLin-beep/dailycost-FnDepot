@@ -17,7 +17,7 @@ ss -ltn | grep 8897 || echo "8897 空闲"
 
 ## 2. 安装 FPK
 
-**从 FnDepot 应用源安装**：在 FnDepot 客户端添加本仓库地址（`https://github.com/<你的账号>/FnDepot`），同步后在「生活服务」中安装。
+**从 FnDepot 应用源安装**：在 FnDepot 客户端添加本仓库地址（`https://github.com/LynnLin-beep/dailycost-FnDepot`），同步后在「生活服务」中安装。
 
 **手动安装**：
 

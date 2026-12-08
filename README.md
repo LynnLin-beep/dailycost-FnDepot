@@ -16,12 +16,12 @@
 2. 填入本仓库地址：
 
    ```text
-   https://github.com/<你的账号>/FnDepot
+   https://github.com/LynnLin-beep/dailycost-FnDepot
    ```
 
 3. 同步后，在「生活服务」分类中找到「日摊 · 生活成本账本」。
 
-> **仓库命名**：FnDepot 聚合器按仓库名检索 `fndepot`，因此仓库名需包含该词，推荐直接命名为 **`FnDepot`**（大小写不敏感）。根目录必须存在严格 JSON 的 `fnpack.json`。
+> **仓库命名**：当前仓库为 `dailycost-FnDepot`。FnDepot 聚合器按仓库名检索 `fndepot`，因此仓库名必须包含该词（大小写不敏感）；根目录必须存在严格 JSON 的 `fnpack.json`。
 
 也可以不走应用源，直接把 [dailycost-1.0.0.fpk](dailycost/fpk/dailycost-1.0.0.fpk) 下载到本地，在飞牛「应用中心 → 手动安装」中选择安装。
 
@@ -42,12 +42,12 @@
 3. 推送：
 
    ```bash
-   git remote add origin https://github.com/<你的账号>/FnDepot.git
+   git remote add origin https://github.com/LynnLin-beep/dailycost-FnDepot.git
    git branch -M main
    git push -u origin main
    ```
 
-4. 在 FnDepot 客户端添加 `https://github.com/<你的账号>/FnDepot`，确认能同步出「日摊」；
+4. 在 FnDepot 客户端添加 `https://github.com/LynnLin-beep/dailycost-FnDepot`，确认能同步出「日摊」；
 5. 之后每次发布新版本，按下面的「发布新版本」流程提交 FPK 与 `fnpack.json` 即可。
 
 > GitHub 仓库必须是公开仓库：FnDepot 客户端通过 GitHub API 与 raw 地址读取 `fnpack.json` 和安装包。

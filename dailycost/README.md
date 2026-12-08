@@ -8,6 +8,7 @@
 
 - 应用名：日摊 · 生活成本账本
 - 包名：`dailycost`
+- 维护者：LynnLin-beep
 - 当前版本：`1.0.0`
 - 分类：生活服务
 - 平台：all
@@ -29,7 +30,7 @@
 
 **方式一：从 FnDepot 应用源安装**
 
-在 FnDepot 客户端添加本仓库地址（`https://github.com/<你的账号>/FnDepot`），同步后在「生活服务」中找到「日摊 · 生活成本账本」安装。
+在 FnDepot 客户端添加本仓库地址（`https://github.com/LynnLin-beep/dailycost-FnDepot`），同步后在「生活服务」中找到「日摊 · 生活成本账本」安装。
 
 **方式二：手动安装**
 

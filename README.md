@@ -35,6 +35,23 @@
 | --- | --- |
 | ![表单](dailycost/Preview/4.png) | ![手机](dailycost/Preview/5.png) |
 
+## 推送到 GitHub
+
+1. 在 GitHub 创建一个 **public** 仓库，名称建议为 `FnDepot`（仓库名需包含 `fndepot`，聚合器才会检索到）；
+2. 默认分支保持 `main`；
+3. 推送：
+
+   ```bash
+   git remote add origin https://github.com/<你的账号>/FnDepot.git
+   git branch -M main
+   git push -u origin main
+   ```
+
+4. 在 FnDepot 客户端添加 `https://github.com/<你的账号>/FnDepot`，确认能同步出「日摊」；
+5. 之后每次发布新版本，按下面的「发布新版本」流程提交 FPK 与 `fnpack.json` 即可。
+
+> GitHub 仓库必须是公开仓库：FnDepot 客户端通过 GitHub API 与 raw 地址读取 `fnpack.json` 和安装包。
+
 ## 仓库结构
 
 ```text

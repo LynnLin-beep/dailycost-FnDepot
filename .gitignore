@@ -13,3 +13,5 @@ fnpack/app/server/README.md
 fnpack/app/server/LICENSE
 *.log
 .DS_Store
+
+fnpack/*.fpk

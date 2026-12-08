@@ -35,6 +35,8 @@ cd fnpack
 appcenter-cli install-dev .
 ```
 
+> 当前仓库里的 FPK 使用 `fnpack build --nosign` 构建，属于**未签名包**，适合本地 / 自用安装。若要上架飞牛应用中心，需要用开发者证书重新签名（`python3 scripts/build_fpk.py --signed`）。
+
 ## 3. 文件位置
 
 | 内容 | 路径 |

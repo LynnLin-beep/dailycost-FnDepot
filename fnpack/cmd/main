@@ -115,7 +115,16 @@ start_service() {
         i=$((i + 1))
     done
 
-    log_msg "ERROR: 启动超时，最近日志："
+    log_msg "ERROR: 启动超时，清理未就绪的进程"
+    local stuck
+    stuck=$(pid_of_pidfile)
+    if [ -n "${stuck}" ]; then
+        kill -TERM "${stuck}" 2>/dev/null
+        sleep 1
+        kill -KILL "${stuck}" 2>/dev/null
+    fi
+    rm -f "${PID_FILE}"
+    log_msg "ERROR: 最近日志："
     tail -n 30 "${LOG_FILE}" 2>/dev/null | while IFS= read -r line; do
         log_msg "  ${line}"
     done

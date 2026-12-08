@@ -26,13 +26,13 @@
       "releases": {
         "1.0.0": {
           "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
-          "updated_at": "2026-12-07T17:58:04+08:00",
+          "updated_at": "2026-12-07T17:58:27+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
               "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
-              "sha256": "7a7bc0eff2c46d5319dc6aab3a9beabe3bab31be09667f42ade7cb684b12ad5a",
-              "size": 97222
+              "sha256": "86dc6945ed967c62acc692eea48589ef8fb9b9468e0343078c65cb6e79bacaf6",
+              "size": 97282
             }
           }
         }

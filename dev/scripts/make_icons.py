@@ -171,15 +171,18 @@ def build(size: int) -> Canvas:
 
 
 def main() -> int:
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    dev = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    repo = os.path.dirname(dev)
     targets = {
         256: [
-            os.path.join(root, "fnpack", "ICON_256.PNG"),
-            os.path.join(root, "fnpack", "app", "ui", "images", "icon_256.png"),
+            os.path.join(dev, "fnpack", "ICON_256.PNG"),
+            os.path.join(dev, "fnpack", "app", "ui", "images", "icon_256.png"),
+            os.path.join(repo, "dailycost", "ICON_256.PNG"),
         ],
         64: [
-            os.path.join(root, "fnpack", "ICON.PNG"),
-            os.path.join(root, "fnpack", "app", "ui", "images", "icon_64.png"),
+            os.path.join(dev, "fnpack", "ICON.PNG"),
+            os.path.join(dev, "fnpack", "app", "ui", "images", "icon_64.png"),
+            os.path.join(repo, "dailycost", "ICON.PNG"),
         ],
     }
     for size, paths in targets.items():
@@ -189,7 +192,7 @@ def main() -> int:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as fh:
                 fh.write(data)
-            print("wrote %s (%d bytes)" % (os.path.relpath(path, root), len(data)))
+            print("wrote %s (%d bytes)" % (os.path.relpath(path, repo), len(data)))
     return 0
 
 

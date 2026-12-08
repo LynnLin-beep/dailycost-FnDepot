@@ -1,17 +1,22 @@
+# Python
 __pycache__/
 *.py[cod]
 .pytest_cache/
-dailycost-data/
-/screenshots/
-node_modules/
-.npm-cache/
-.browsers/
-.debs/
-.sysroot/
-fnpack/app/server/dailycost/
-fnpack/app/server/README.md
-fnpack/app/server/LICENSE
+
+# 开发期数据与产物
+dev/dailycost-data/
+dev/screenshots/
+dev/node_modules/
+dev/.npm-cache/
+dev/.browsers/
+dev/.debs/
+dev/.sysroot/
+dev/fnpack/app/server/dailycost/
+dev/fnpack/app/server/README.md
+dev/fnpack/app/server/LICENSE
+dev/fnpack/*.fpk
+
+# 通用
 *.log
 .DS_Store
-
-fnpack/*.fpk
+fpks/

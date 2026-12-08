@@ -5,9 +5,10 @@
 import { chromium } from "playwright";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const base = process.argv[2] || "http://127.0.0.1:8897";
-const outDir = path.resolve("screenshots");
+const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "screenshots");
 fs.mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch();

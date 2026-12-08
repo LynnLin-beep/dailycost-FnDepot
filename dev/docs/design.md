@@ -169,19 +169,21 @@ Python 标准库 HTTP 服务（web.py）
 - `cmd/main`：start / stop / restart / status；用 `TRIM_APPDEST` 定位代码、`TRIM_PKGVAR` 存数据与日志；启动后轮询 `/api/health` 判定成功；
 - `cmd/install_init`：检查 Python 3.8+、sqlite3、静态资源；`upgrade_*` 保留运行状态；`uninstall_*` 不删数据；
 - `app/ui/config`：iframe 入口，端口 8897，`allUsers=true`；
-- 图标：纯标准库 PNG 编码器生成 64 / 256（`scripts/make_icons.py`）。
+- 图标：纯标准库 PNG 编码器生成 64 / 256（`dev/scripts/make_icons.py`）。
 
-构建：`python3 scripts/build_fpk.py` → 同步源码 → 校验 → `fnpack build --nosign` → 复制到 `dailycost/fpk/` → 更新 `fnpack.json`（sha256 / size）。
+构建：`cd dev && python3 scripts/build_fpk.py` → 同步源码 → 校验 → `fnpack build --nosign` → 复制到仓库根 `dailycost/fpk/` → 更新根 `fnpack.json`（sha256 / size）。
+
+仓库本身是 FnDepot V2 外部源：根目录 `fnpack.json` + 按应用分目录的 `dailycost/`（ICON、Preview、README、FPK），开发源码与打包工程集中在 `dev/`。V2 只依赖 JSON 中的相对 URL，不扫描目录，因此源码与发布产物可以共存。
 
 ## 7. 测试策略
 
 - **计算**：40 条单元测试，覆盖闰年、月底、未来购买、残值、封顶、负净省、周使用天数、待机功率等；
 - **存储**：18 条，覆盖 CRUD、设置、导入导出、示例、重置、持久化；
 - **接口**：27 条，覆盖路由、校验、静态资源、路径穿越、安全头、keep-alive body 污染回归；
-- **打包**：6 条；**UI 静态检查**：9 条；
+- **打包 / 源索引**：6 条；**UI 静态检查**：9 条；
 - **前端一致性**：`node tests/js_calc.test.mjs`，88 组向量、3168 个字段与 Python 逐项比对；
 - **端到端**：Playwright 真浏览器走完「新建 → 详情 → 编辑 → 设置 → 归档 → 归档箱 → 删除 → 示例 → 导入 → 主题 → 移动端」，并断言无控制台错误；
-- **视觉回归**：`scripts/screenshot.mjs` 输出桌面 / 深色 / 手机共 14 张截图。
+- **视觉回归**：`dev/scripts/screenshot.mjs` 输出桌面 / 深色 / 手机共 14 张截图。
 
 ## 8. 后续可做
 

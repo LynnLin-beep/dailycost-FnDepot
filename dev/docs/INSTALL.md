@@ -15,9 +15,13 @@ python3 -c "import sqlite3; print(sqlite3.sqlite_version)"
 ss -ltn | grep 8897 || echo "8897 空闲"
 ```
 
-## 2. 手动安装 FPK
+## 2. 安装 FPK
 
-1. 把 `dailycost-1.0.0.fpk` 传到 NAS；
+**从 FnDepot 应用源安装**：在 FnDepot 客户端添加本仓库地址（`https://github.com/<你的账号>/FnDepot`），同步后在「生活服务」中安装。
+
+**手动安装**：
+
+1. 把 `dailycost/fpk/dailycost-1.0.0.fpk` 传到 NAS；
 2. 打开 fnOS「应用中心 → 手动安装」，选择该文件；
 3. 选择存储卷，等待安装完成（无需填写向导）；
 4. 在桌面或应用中心打开「日摊」。
@@ -31,11 +35,11 @@ appcenter-cli install-fpk dailycost-1.0.0.fpk
 开发模式可直接从目录安装（无需打包）：
 
 ```bash
-cd fnpack
+cd dev/fnpack
 appcenter-cli install-dev .
 ```
 
-> 当前仓库里的 FPK 使用 `fnpack build --nosign` 构建，属于**未签名包**，适合本地 / 自用安装。若要上架飞牛应用中心，需要用开发者证书重新签名（`python3 scripts/build_fpk.py --signed`）。
+> 当前仓库里的 FPK 使用 `fnpack build --nosign` 构建，属于**未签名包**，适合本地 / 自用安装。若要上架飞牛应用中心，需要用开发者证书重新签名（`cd dev && python3 scripts/build_fpk.py --signed`）。
 
 ## 3. 文件位置
 
@@ -57,9 +61,9 @@ rm -rf /vol1/@appdata/dailycost
 
 ```bash
 # 状态 / 启停（在 NAS 上，以应用用户或 root 执行）
-TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/fnpack/cmd/main status
-TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/fnpack/cmd/main start
-TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/fnpack/cmd/main stop
+TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/dev/fnpack/cmd/main status
+TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/dev/fnpack/cmd/main start
+TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/dev/fnpack/cmd/main stop
 
 # 环境自检（源码运行时）
 PYTHONPATH=src python3 -m dailycost doctor --data-dir /vol1/@appdata/dailycost
@@ -72,8 +76,8 @@ PYTHONPATH=src python3 -m dailycost export --data-dir /vol1/@appdata/dailycost -
 
 默认 8897。如需修改，三处必须一致：
 
-1. `fnpack/manifest` 的 `service_port`；
-2. `fnpack/app/ui/config` 里 `dailycost.main.port`；
+1. `dev/fnpack/manifest` 的 `service_port`；
+2. `dev/fnpack/app/ui/config` 里 `dailycost.main.port`；
 3. 若用反向代理，同步代理目标。
 
 改完重新 `python3 scripts/build_fpk.py` 并安装新版本。

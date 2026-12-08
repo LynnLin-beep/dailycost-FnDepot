@@ -7,36 +7,42 @@
   },
   "apps": {
     "dailycost": {
-      "display_name": "日摊",
+      "display_name": "日摊 · 生活成本账本",
       "desc": "记录购买时间、价格与预计使用时长，算出日均生活成本、电费与已回本进度。",
       "platform": [
         "all"
       ],
       "maintainer": "日摊",
-      "distributor": "日摊",
       "run_as": "package",
       "install_type": "",
       "is_docker": false,
       "service_port": "8897",
       "categories": [
-        "系统工具"
+        "生活服务"
       ],
-      "icon_url": "./dailycost/ICON_256.PNG",
+      "icon_url": "./dailycost/ICON.PNG",
       "readme_url": "./dailycost/README.md",
       "releases": {
         "1.0.0": {
           "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
-          "updated_at": "2026-12-07T17:58:27+08:00",
+          "updated_at": "2026-12-08T00:38:09+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
               "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
-              "sha256": "86dc6945ed967c62acc692eea48589ef8fb9b9468e0343078c65cb6e79bacaf6",
-              "size": 97282
+              "sha256": "cba5856e72913e3cd204fcb473fb6b7bef473e424a6d213f97a78b859936f505",
+              "size": 94970
             }
           }
         }
-      }
+      },
+      "preview_urls": [
+        "./dailycost/Preview/1.png",
+        "./dailycost/Preview/2.png",
+        "./dailycost/Preview/3.png",
+        "./dailycost/Preview/4.png",
+        "./dailycost/Preview/5.png"
+      ]
     }
   }
 }

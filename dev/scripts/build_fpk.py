@@ -22,12 +22,14 @@ import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "src" / "dailycost"
-PKG = ROOT / "fnpack"
-DIST = ROOT / "dailycost"
+DEV = Path(__file__).resolve().parent.parent
+REPO = DEV.parent
+SRC = DEV / "src" / "dailycost"
+PKG = DEV / "fnpack"
+DIST = REPO / "dailycost"
 FPK_DIR = DIST / "fpk"
-TOOLS = ROOT / "tools" / "fnpack"
+TOOLS = DEV / "tools" / "fnpack"
+INDEX = REPO / "fnpack.json"
 
 
 def read_version() -> str:
@@ -47,11 +49,10 @@ def sync_sources() -> None:
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(SRC, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
-    for name in ("README.md", "LICENSE"):
-        candidate = ROOT / name
-        if candidate.exists():
-            shutil.copy2(candidate, PKG / "app" / "server" / name)
-    print("已同步源码 -> %s" % target.relative_to(ROOT))
+    for source, destination in ((REPO / "LICENSE", "LICENSE"), (DIST / "README.md", "README.md")):
+        if source.exists():
+            shutil.copy2(source, PKG / "app" / "server" / destination)
+    print("已同步源码 -> %s" % target.relative_to(DEV))
 
 
 def ensure_manifest_version(version: str) -> None:
@@ -78,7 +79,7 @@ def check_inputs(version: str) -> None:
         PKG / "wizard",
         DIST / "README.md",
     ]
-    missing = [str(p.relative_to(ROOT)) for p in required if not p.exists()]
+    missing = [str(p.relative_to(REPO)) for p in required if not p.exists()]
     if missing:
         raise SystemExit("缺少必要文件：\n  " + "\n  ".join(missing) + "\n请先运行 python3 scripts/make_icons.py")
     for path in (PKG / "config" / "privilege", PKG / "config" / "resource", PKG / "app" / "ui" / "config"):
@@ -131,7 +132,7 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
-def publish(fpk: Path, version: str) -> Path:
+def publish(fpk: Path, version: str, changelog: str = "") -> Path:
     FPK_DIR.mkdir(parents=True, exist_ok=True)
     target = FPK_DIR / ("dailycost-%s.fpk" % version)
     shutil.copy2(fpk, target)
@@ -139,13 +140,13 @@ def publish(fpk: Path, version: str) -> Path:
         shutil.copy2(PKG / name, DIST / name)
     digest = sha256_of(target)
     size = target.stat().st_size
-    print("产物：%s（%.1f KB, sha256 %s）" % (target.relative_to(ROOT), size / 1024, digest[:16]))
-    update_index(version, target, digest, size)
+    print("产物：%s（%.1f KB, sha256 %s）" % (target.relative_to(REPO), size / 1024, digest[:16]))
+    update_index(version, target, digest, size, changelog)
     return target
 
 
-def update_index(version: str, fpk: Path, digest: str, size: int) -> None:
-    index_path = ROOT / "fnpack.json"
+def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str = "") -> None:
+    index_path = INDEX
     index = {
         "schema_version": "2",
         "source_info": {
@@ -163,23 +164,27 @@ def update_index(version: str, fpk: Path, digest: str, size: int) -> None:
     app = index.setdefault("apps", {}).setdefault("dailycost", {})
     app.update(
         {
-            "display_name": "日摊",
+            "display_name": "日摊 · 生活成本账本",
             "desc": "记录购买时间、价格与预计使用时长，算出日均生活成本、电费与已回本进度。",
             "platform": ["all"],
             "maintainer": "日摊",
-            "distributor": "日摊",
             "run_as": "package",
             "install_type": "",
             "is_docker": False,
             "service_port": "8897",
-            "categories": ["系统工具"],
-            "icon_url": "./dailycost/ICON_256.PNG",
+            "categories": ["生活服务"],
+            "icon_url": "./dailycost/ICON.PNG",
             "readme_url": "./dailycost/README.md",
+            "preview_urls": [
+                "./dailycost/Preview/%d.png" % index for index in range(1, 6)
+            ],
         }
     )
+    app.pop("distributor", None)
+    app.pop("bug_report_url", None)
     releases = app.setdefault("releases", {})
     releases[version] = {
-        "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
+        "changelog": changelog or ("日摊 v%s 发布。" % version),
         "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S+08:00"),
         "os_min_version": "0.9.27",
         "packages": {
@@ -197,6 +202,7 @@ def update_index(version: str, fpk: Path, digest: str, size: int) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="打包日摊 .fpk")
     parser.add_argument("--signed", action="store_true", help="使用已导入的开发者证书签名")
+    parser.add_argument("--changelog", default="", help="写入 fnpack.json 的版本更新说明")
     args = parser.parse_args()
 
     version = read_version()
@@ -205,7 +211,7 @@ def main() -> int:
     check_inputs(version)
     fnpack = find_fnpack()
     fpk = build_with_fnpack(fnpack, args.signed)
-    publish(fpk, version)
+    publish(fpk, version, args.changelog)
     return 0
 
 

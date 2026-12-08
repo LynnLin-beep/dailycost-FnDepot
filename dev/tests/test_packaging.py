@@ -8,12 +8,13 @@ import tarfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
+DEV = Path(__file__).resolve().parent.parent
+REPO = DEV.parent
+sys.path.insert(0, str(DEV / "src"))
 
 from dailycost import __version__  # noqa: E402
 
-FPK = ROOT / "dailycost" / "fpk" / ("dailycost-%s.fpk" % __version__)
+FPK = REPO / "dailycost" / "fpk" / ("dailycost-%s.fpk" % __version__)
 
 
 def read_manifest(tar: tarfile.TarFile) -> dict:
@@ -104,17 +105,17 @@ class PackagingTests(unittest.TestCase):
 
     @unittest.skipUnless(FPK.exists(), "尚未构建 dailycost/fpk/dailycost-%s.fpk" % __version__)
     def test_source_index_matches_fpk(self):
-        index = json.loads((ROOT / "fnpack.json").read_text(encoding="utf-8"))
+        index = json.loads((REPO / "fnpack.json").read_text(encoding="utf-8"))
         release = index["apps"]["dailycost"]["releases"][__version__]
         package = release["packages"]["all"]
         self.assertEqual(package["size"], FPK.stat().st_size)
         digest = hashlib.sha256(FPK.read_bytes()).hexdigest()
         self.assertEqual(package["sha256"], digest)
-        target = (ROOT / package["download_url"].replace("./", "")).resolve()
+        target = (REPO / package["download_url"].replace("./", "")).resolve()
         self.assertEqual(target, FPK.resolve())
         self.assertEqual(index["apps"]["dailycost"]["service_port"], "8897")
-        self.assertTrue((ROOT / index["apps"]["dailycost"]["icon_url"].replace("./", "")).exists())
-        self.assertTrue((ROOT / index["apps"]["dailycost"]["readme_url"].replace("./", "")).exists())
+        self.assertTrue((REPO / index["apps"]["dailycost"]["icon_url"].replace("./", "")).exists())
+        self.assertTrue((REPO / index["apps"]["dailycost"]["readme_url"].replace("./", "")).exists())
 
     @unittest.skipUnless(FPK.exists(), "尚未构建 dailycost/fpk/dailycost-%s.fpk" % __version__)
     def test_icons_are_expected_sizes(self):

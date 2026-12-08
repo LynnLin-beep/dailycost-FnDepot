@@ -1,194 +1,104 @@
-# 日摊 · 生活成本账本
+# FnDepot · 日摊应用源
 
-> 买的时候心疼，用的时候忘记。日摊把一次性支出摊到每一天，告诉你这件东西**每天到底花多少钱**、**已经用回多少本**。
+飞牛 fnOS 的第三方应用源，遵循 [FnDepot 外部源 V2 规范](https://github.com/EWEDLCM/FnDepot)。当前上架：
 
-为飞牛 fnOS 做的原生应用：Python 标准库 + SQLite，零第三方依赖，数据只保存在 NAS 本地。
+| 应用 | 版本 | 分类 | 平台 | 安装包 |
+| --- | --- | --- | --- | --- |
+| **日摊 · 生活成本账本** | 1.0.0 | 生活服务 | all | [dailycost-1.0.0.fpk](dailycost/fpk/dailycost-1.0.0.fpk) |
 
-![概览](docs/screenshots/01-overview.png)
+日摊把一次性支出摊到每一天：输入购买时间、价格、预计使用时长，算出**日均生活成本**；电器可叠加功率、电价与待机功耗；并给出**已回本金额、回本进度与预计回本日**。纯 Python 标准库 + SQLite，零第三方依赖，数据只保存在 NAS。
 
-## 它回答三个问题
+![概览](dailycost/Preview/1.png)
 
-1. **每天多少钱？** 价格、残值、预计使用时长 → 日均折旧；电器再叠加电费与耗材。
-2. **已经回本多少？** 两种口径：按使用进度，或按「替代方案省下的钱」。
-3. **什么时候真正回本？** 给出预计回本日，以及距离今天还有多少天。
+## 添加到 FnDepot
 
-## 功能
+1. 打开 FnDepot 客户端 →「添加源」；
+2. 填入本仓库地址：
 
-| 模块 | 说明 |
-| --- | --- |
-| **日均成本** | `(价格 − 残值) ÷ 预计使用天数`，购买当天算第 1 天，全部按自然日计算 |
-| **电费估算** | 运行功率、每天用几小时、每周用几天、待机功率、电价；自动算日耗电、日电费、年电费 |
-| **耗材 / 维护** | 滤芯、刷头、保养、订阅等按天摊入 |
-| **两种回本口径** | 使用进度（用够寿命）与替代节省（每天比替代方案省多少） |
-| **回本日历** | 预计回本日、已回本金额、回本进度、超期天数 |
-| **清单与详情** | 搜索、分类筛选、排序、卡片 / 表格两种视图；详情含累计花费曲线与完整算式 |
-| **汇总** | 今日生活成本、本月 / 今年预计、总投入、账面剩余、已回本、日均用电、分类构成、成本排行 |
-| **数据** | SQLite 本地存储，JSON / CSV 导出，JSON 导入（合并或替换），示例数据一键载入 / 移除 |
-| **界面** | 中文、响应式、深色模式、键盘可操作、无外部字体与 CDN |
+   ```text
+   https://github.com/<你的账号>/FnDepot
+   ```
 
-## 快速开始（不装 fnOS 也能跑）
+3. 同步后，在「生活服务」分类中找到「日摊 · 生活成本账本」。
 
-需要 Python 3.8+（fnOS 自带 python3 即可）。
+> **仓库命名**：FnDepot 聚合器按仓库名检索 `fndepot`，因此仓库名需包含该词，推荐直接命名为 **`FnDepot`**（大小写不敏感）。根目录必须存在严格 JSON 的 `fnpack.json`。
 
-```bash
-export PYTHONPATH=src
-python3 -m dailycost demo --data-dir ./dailycost-data     # 可选：写入示例数据
-python3 -m dailycost serve --data-dir ./dailycost-data --port 8897
-```
-
-浏览器打开 <http://127.0.0.1:8897>。数据目录里只有一个 `dailycost.db`。
-
-其他命令：
-
-```bash
-python3 -m dailycost doctor            # 环境自检
-python3 -m dailycost export --format json > backup.json
-python3 -m dailycost export --format csv > backup.csv
-```
-
-## 安装到飞牛 fnOS
-
-安装包：`dailycost/fpk/dailycost-1.0.0.fpk`（应用名 `dailycost`，桌面入口「日摊」，端口 **8897**）。
-
-1. 打开 fnOS「应用中心 → 手动安装」，选择 `.fpk`，选一个存储卷。
-2. 安装向导无需填写内容；安装完成后在桌面或应用中心打开「日摊」。
-3. 首次打开是空账本，可以「记第一笔」或「先看看示例」。
-
-升级会保留数据库；卸载不会主动删除数据（`$TRIM_PKGVAR/dailycost.db`，通常在 `/vol*/@appdata/dailycost/`）。如需彻底清理，卸载后手动删除该目录。
-
-> 也可以把仓库根目录作为 FnDepot V2 三方应用源：`fnpack.json` 已按规范生成，指向 `dailycost/` 下的图标、说明和 FPK。
-
-## 怎么用
-
-### 记一笔
-
-- **名称 / 分类 / 购买日期 / 价格**：必填。残值选填，填 0 就是「用到报废」。
-- **预计使用时长**：按天 / 月 / 年均可，月与年按真实日历换算（1 月 31 日 + 1 个月 = 2 月 28/29 日）。
-- **电器**：打开「这是电器」，填运行功率与使用时长；不知道功率就看铭牌上的「额定功率 / 输入功率」。
-- **回本方式**：
-  - 使用进度：用到预计寿命的一半，就是回本 50%。
-  - 替代节省：填「如果不买它，每天要花多少钱」，例如每天外卖咖啡 24 元。
-
-表单旁会实时估算，保存后以服务端计算为准。
-
-### 两种回本口径
-
-**使用进度（默认）**
-
-```
-已回本   = 日均折旧 × 已用天数（封顶于可折旧金额）
-回本进度 = 已回本 ÷ (价格 − 残值)
-回本日   = 购买日 + 预计使用天数 − 1
-```
-
-适合手机、电脑、家具这类「用够本就值」的东西。
-
-**替代节省**
-
-```
-每天净省 = 替代方案日成本 − (日电费 + 日均耗材)
-已回本   = 每天净省 × 已用天数（封顶于购买价）
-回本日   = 购买日 + ⌈购买价 ÷ 每天净省⌉ − 1
-```
-
-适合咖啡机、洗碗机、自行车这类「买它是为了替代某项持续支出」的东西。净省为负时不会回本，界面会如实显示。
-
-### 电费
-
-```
-日耗电 = (运行功率 × 每日小时 × 每周天数 + 待机功率 × (168 − 每日小时 × 每周天数)) ÷ 1000 ÷ 7
-日电费 = 日耗电 × 电价
-```
-
-- 默认电价在「设置」里改，单件物品可以覆盖。
-- 不填待机功率按 0 算；变频电器的实际功率随负载变化，结果只适合做量级判断。
-- 每月按 30.4375 天折算，年按 365 天。
-
-## 数据与隐私
-
-- 所有数据在 NAS 的 SQLite 数据库里，前端不加载任何第三方脚本、字体、统计代码。
-- 备份 = 「设置 → 导出备份」得到的 JSON；导入默认按 id 合并（同 id 覆盖，其余保留）。
-- CSV 带 BOM，Excel 直接打开不乱码。
+也可以不走应用源，直接把 [dailycost-1.0.0.fpk](dailycost/fpk/dailycost-1.0.0.fpk) 下载到本地，在飞牛「应用中心 → 手动安装」中选择安装。
 
 ## 界面
 
-| 概览 | 清单 |
-| --- | --- |
-| ![概览](docs/screenshots/01-overview.png) | ![清单](docs/screenshots/02-items.png) |
+| 概览 | 物品清单 | 电器详情 |
+| --- | --- | --- |
+| ![概览](dailycost/Preview/1.png) | ![清单](dailycost/Preview/2.png) | ![详情](dailycost/Preview/3.png) |
 
-| 详情 | 记一笔 |
+| 记一笔 | 手机端 |
 | --- | --- |
-| ![详情](docs/screenshots/03-detail.png) | ![表单](docs/screenshots/04-form.png) |
+| ![表单](dailycost/Preview/4.png) | ![手机](dailycost/Preview/5.png) |
 
-深色模式与手机端：
+## 仓库结构
 
-| 深色 | 手机 |
-| --- | --- |
-| ![深色](docs/screenshots/07-overview-dark.png) | ![手机](docs/screenshots/08-mobile-overview.png) |
+```text
+.
+├── fnpack.json              # FnDepot V2 源索引（GitHub 根目录固定文件名）
+├── dailycost/               # 上架应用目录
+│   ├── ICON.PNG             # 64×64 图标
+│   ├── ICON_256.PNG
+│   ├── Preview/1..5.png     # 应用预览图
+│   ├── README.md            # 应用详情页
+│   ├── RELEASE_NOTES.md
+│   └── fpk/
+│       └── dailycost-1.0.0.fpk
+├── dev/                     # 开发源码与工具（不参与源索引）
+│   ├── src/dailycost/       # Python 计算引擎、存储、HTTP 服务、前端
+│   ├── fnpack/              # fnOS 包骨架（manifest / 生命周期 / 权限 / 桌面入口）
+│   ├── tests/               # 100 条 Python 测试 + JS 一致性 + Playwright E2E
+│   ├── scripts/             # 构建、图标、校验、截图
+│   ├── docs/                # 设计说明、安装排障、界面截图
+│   └── tools/fnpack         # 官方 fnpack 1.3.3（x86_64）
+├── .github/workflows/ci.yml # 校验源索引 + 跑测试
+├── LICENSE
+└── README.md
+```
+
+FnDepot V2 不强制目录布局，只要求根目录 `fnpack.json` 与其中相对 URL 一致；这里沿用 FnDepot 常见的「按应用分目录」布局。
+
+## 发布新版本
+
+```bash
+cd dev
+# 1. 修改 src/dailycost/__init__.py 的 __version__
+# 2. 更新 ../dailycost/RELEASE_NOTES.md
+python3 scripts/make_icons.py
+python3 scripts/build_fpk.py --changelog "本版本更新内容"
+python3 scripts/validate_source.py
+cd ..
+git add -A
+git commit -m "release: dailycost <version>"
+git push
+```
+
+`build_fpk.py` 会同步源码、校验 manifest、调用官方 `fnpack build --nosign`、复制产物到 `dailycost/fpk/`，并更新根目录 `fnpack.json` 的 `releases`（含 SHA256、大小、更新时间）。
+
+已发布的「版本号 + 架构」文件视为不可变：修改安装包内容必须发布新版本，不能静默替换同版本 FPK。
 
 ## 开发
 
-### 目录结构
-
-```
-src/dailycost/
-├── calc.py          # 纯函数计算引擎（折旧、电费、回本、汇总、曲线）
-├── store.py         # SQLite 存储、设置、导入导出、示例数据
-├── web.py           # 标准库 HTTP 服务 + JSON API + 静态资源
-├── cli.py           # serve / demo / doctor / export
-└── static/          # 前端：index.html / style.css / app.js / calc.js
-fnpack/              # fnOS 包骨架：manifest、生命周期脚本、权限、桌面入口
-scripts/             # 图标生成、FPK 构建、计算向量生成、截图
-tests/               # 单元 / 接口 / 打包 / 前端计算一致性测试
-tools/fnpack         # 官方 fnpack 1.3.3（x86_64）
-```
-
-### 测试
-
 ```bash
-make test          # Python 单元与接口测试
-node tests/js_calc.test.mjs   # 前端计算镜像 vs Python 测试向量
+cd dev
+make test          # Python 单元 / 接口 / 打包测试
+make test-js       # 前端计算镜像 vs Python 测试向量
+make validate      # FnDepot V2 索引校验
+make run           # 本地启动（默认 127.0.0.1:8897）
+make demo          # 写入示例数据
 ```
 
-`tests/fixtures/calc_vectors.json` 由 `python3 scripts/gen_calc_vectors.py` 生成，包含 80+ 组随机与边界用例；Node 测试逐字段比对 Python 与 `calc.js`，保证表单实时预览不会和服务端算得不一样。
+详见 [开发说明](dev/README.md)、[设计文档](dev/docs/design.md)、[安装与排障](dev/docs/INSTALL.md)。
 
-### 构建 FPK
+## 说明
 
-```bash
-python3 scripts/make_icons.py     # 生成 64 / 256 图标
-python3 scripts/build_fpk.py      # 产出 dailycost/fpk/dailycost-<version>.fpk
-```
-
-构建脚本会同步源码、校验清单、调用官方 `fnpack build --nosign`，并更新 `fnpack.json` 三方源索引。
-
-### 视觉回归
-
-```bash
-# 一次性安装 Playwright 浏览器（开发机）
-PLAYWRIGHT_BROWSERS_PATH=./.browsers npx playwright install chromium
-PLAYWRIGHT_BROWSERS_PATH=./.browsers node scripts/screenshot.mjs
-```
-
-截图输出到 `screenshots/`，同时收集控制台错误与失败请求。
-
-## 兼容性
-
-- fnOS ≥ 0.9.27（x86_64 / ARM 均可，应用本身是纯 Python，无二进制依赖）。
-- Python ≥ 3.8，标准库 `sqlite3`。
-- 浏览器：Chromium / Safari / Firefox 近三年版本；fnOS 桌面 iframe 与手机浏览器均可。
-- 端口 8897（manifest 与桌面入口一致），可在安装后通过「设置」类配置修改端口（需同步修改桌面入口，默认不建议）。
-
-## 已知限制
-
-- 折旧是线性的；现实中二手价值并不线性，残值由用户自己估。
-- 电费按铭牌功率估算，不含峰谷电价、阶梯电价。
-- 单实例、单账本，没有多用户与权限隔离；适合个人 / 家庭 NAS 内网使用。
-- 没有云同步；跨设备共享依赖同一台 NAS。
-
-## 更多文档
-
-- [设计说明](docs/design.md)：计算口径、数据模型、架构取舍、测试策略
-- [安装与排障](docs/INSTALL.md)：fnOS 安装、文件位置、端口修改、常见问题
+- 上游应用源码与打包工程在 [`dev/`](dev)，上架产物在 [`dailycost/`](dailycost)。
+- 当前 FPK 为未签名包（`fnpack build --nosign`），适合本地 / 自用安装；上架飞牛官方应用中心需使用开发者证书重新签名。
+- 应用数据只保存在 NAS 本地；应用本身不加载任何第三方脚本、字体或统计代码。
 
 ## License
 

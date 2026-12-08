@@ -1,27 +1,30 @@
 PYTHON ?= python3
 
-.PHONY: test test-js test-all icons build run demo clean
+.PHONY: test test-js test-all validate icons build run demo clean
 
 test:
-	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -t . -v
+	$(MAKE) -C dev test
 
 test-js:
-	node tests/js_calc.test.mjs
+	$(MAKE) -C dev test-js
 
-test-all: test test-js
+test-all:
+	$(MAKE) -C dev test-all
+
+validate:
+	$(PYTHON) dev/scripts/validate_source.py
 
 icons:
-	$(PYTHON) scripts/make_icons.py
+	$(MAKE) -C dev icons
 
-build: icons
-	$(PYTHON) scripts/build_fpk.py
+build:
+	$(MAKE) -C dev build
 
 run:
-	PYTHONPATH=src $(PYTHON) -m dailycost serve --data-dir ./dailycost-data
+	$(MAKE) -C dev run
 
 demo:
-	PYTHONPATH=src $(PYTHON) -m dailycost demo --data-dir ./dailycost-data
+	$(MAKE) -C dev demo
 
 clean:
-	rm -rf dailycost-data screenshots .pytest_cache
-	find . -name __pycache__ -type d -prune -exec rm -rf {} +
+	$(MAKE) -C dev clean

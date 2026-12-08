@@ -1677,6 +1677,9 @@
     var demoCount = state.items.filter(function (item) {
       return item.is_demo;
     }).length;
+    var activeCount = state.items.filter(function (item) {
+      return !item.archived;
+    }).length;
     var html =
       '<div class="page"><div class="page-head"><div><div class="eyebrow">Preferences</div><h1 class="page-title">设置</h1>' +
       '<p class="page-sub">默认值只影响新记录；已有物品可以单独修改。</p></div></div>' +
@@ -1708,7 +1711,7 @@
         .join("") +
       "</div></div></div></section>" +
       '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">数据</h2><p class="panel-sub">' +
-      state.items.length +
+      activeCount +
       " 件物品 · 其中示例 " +
       demoCount +
       " 件</p></div></div><div class=\"panel-body\">" +
@@ -1720,7 +1723,10 @@
       icon("download") +
       " CSV</a></div></div>" +
       '<div class="setting-row"><div class="setting-text"><h3>导入备份</h3><p>从日摊导出的 JSON 文件；默认合并，同 id 覆盖，其余保留。</p></div>' +
-      '<div class="setting-control"><label class="btn btn-sm" for="import-file" style="cursor:pointer">' +
+      '<div class="setting-control">' +
+      '<select class="select" id="import-mode" aria-label="导入方式" style="padding:6px 30px 6px 12px">' +
+      '<option value="merge">合并</option><option value="replace">替换</option></select>' +
+      '<label class="btn btn-sm" for="import-file" style="cursor:pointer">' +
       icon("upload") +
       ' 选择文件</label><input type="file" id="import-file" accept="application/json,.json" hidden></div></div>' +
       '<div class="setting-row"><div class="setting-text"><h3>示例数据</h3><p>一组贴近生活的示例，随时可以整组移除，不影响自己记的。</p></div>' +
@@ -1806,17 +1812,33 @@
             toast("这个文件不是有效的 JSON", "error");
             return;
           }
-          api("/api/import", { method: "POST", body: { mode: "merge", data: data } })
-            .then(function (result) {
-              toast("已导入 " + result.imported + " 条", "success");
-              return loadAll();
-            })
-            .then(function () {
-              route();
-            })
-            .catch(function (error) {
-              toast(error.message || "导入失败", "error");
+          var modeEl = $("#import-mode");
+          var mode = modeEl ? modeEl.value : "merge";
+          var run = function () {
+            api("/api/import", { method: "POST", body: { mode: mode, data: data } })
+              .then(function (result) {
+                toast("已导入 " + result.imported + " 条", "success");
+                return loadAll();
+              })
+              .then(function () {
+                route();
+              })
+              .catch(function (error) {
+                toast(error.message || "导入失败", "error");
+              });
+          };
+          if (mode === "replace") {
+            confirmDialog({
+              title: "替换全部数据？",
+              message: "会先清空现有物品，再导入这份备份。建议先导出当前数据。",
+              confirmText: "替换",
+              danger: true,
+            }).then(function (ok) {
+              if (ok) run();
             });
+          } else {
+            run();
+          }
         };
         reader.readAsText(selected);
         file.value = "";

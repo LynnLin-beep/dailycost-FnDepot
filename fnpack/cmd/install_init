@@ -1,9 +1,8 @@
 #!/bin/bash
-### 安装前检查：Python 3.8+、sqlite3、静态资源
+### 安装前检查：Python 3.8+、sqlite3
 set -u
 
 LOG_FILE="${TRIM_TEMP_LOGFILE:-/tmp/dailycost-install.log}"
-APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/target}"
 PORT="${TRIM_SERVICE_PORT:-8897}"
 
 note() {
@@ -34,12 +33,6 @@ fi
 if ! "$PY" -c 'import sqlite3' >/dev/null 2>&1; then
     note "安装失败：Python 缺少 sqlite3 模块。"
     echo "Python 缺少 sqlite3 模块" >&2
-    exit 1
-fi
-
-if [ ! -r "${APP_DIR}/server/dailycost/static/index.html" ]; then
-    note "安装失败：前端资源缺失（${APP_DIR}/server/dailycost/static/index.html）。"
-    echo "应用文件不完整，请重新下载安装包" >&2
     exit 1
 fi
 

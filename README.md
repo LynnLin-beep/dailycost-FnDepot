@@ -6,6 +6,8 @@
 | --- | --- | --- | --- | --- |
 | **日摊 · 生活成本账本** | 1.0.0 | 生活服务 | all | [dailycost-1.0.0.fpk](dailycost/fpk/dailycost-1.0.0.fpk) |
 
+开发者 / 维护者：**LynnLin-beep**（<https://github.com/LynnLin-beep>）
+
 日摊把一次性支出摊到每一天：输入购买时间、价格、预计使用时长，算出**日均生活成本**；电器可叠加功率、电价与待机功耗；并给出**已回本金额、回本进度与预计回本日**。纯 Python 标准库 + SQLite，零第三方依赖，数据只保存在 NAS。
 
 ![概览](dailycost/Preview/1.png)

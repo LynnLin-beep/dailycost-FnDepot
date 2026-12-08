@@ -26,13 +26,13 @@
       "releases": {
         "1.0.0": {
           "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
-          "updated_at": "2026-12-09T01:18:55+08:00",
+          "updated_at": "2026-12-09T01:20:08+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
               "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
-              "sha256": "79efc9e50e3e28c8f7fe43e694977068ff9d9b6da45e09763196d5c51a4dd2fe",
-              "size": 93041
+              "sha256": "4595e66891a461692db8a436913a2a25fe1296929792463c8b92aba4270bba82",
+              "size": 93040
             }
           }
         }
@@ -44,7 +44,8 @@
         "./dailycost/Preview/4.png",
         "./dailycost/Preview/5.png"
       ],
-      "maintainer_url": "https://github.com/LynnLin-beep"
+      "maintainer_url": "https://github.com/LynnLin-beep",
+      "distributor": "LynnLin-beep"
     }
   }
 }

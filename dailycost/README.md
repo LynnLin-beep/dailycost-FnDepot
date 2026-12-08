@@ -8,7 +8,7 @@
 
 - 应用名：日摊 · 生活成本账本
 - 包名：`dailycost`
-- 维护者：LynnLin-beep
+- 作者 / 维护者：LynnLin-beep
 - 当前版本：`1.0.0`
 - 分类：生活服务
 - 平台：all

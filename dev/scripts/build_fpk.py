@@ -178,6 +178,7 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
             "platform": ["all"],
             "maintainer": "LynnLin-beep",
             "maintainer_url": "https://github.com/LynnLin-beep",
+            "distributor": "LynnLin-beep",
             "run_as": "package",
             "install_type": "",
             "is_docker": False,
@@ -190,7 +191,6 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
             ],
         }
     )
-    app.pop("distributor", None)
     app.pop("bug_report_url", None)
     releases = app.setdefault("releases", {})
     releases[version] = {

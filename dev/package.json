@@ -10,5 +10,6 @@
     "playwright": "^1.65.2"
   },
   "private": true,
-  "license": "MIT"
+  "license": "MIT",
+  "author": "LynnLin-beep"
 }

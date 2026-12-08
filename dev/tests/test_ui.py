@@ -67,7 +67,7 @@ class UiTests(unittest.TestCase):
 
     def test_calc_mirror_exports(self):
         js = self.read("calc.js")
-        for name in ("computeItem", "summarize", "lifeToDays", "SUBCATEGORY_SUGGESTIONS", "DEFAULT_TARIFF_SEGMENTS"):
+        for name in ("computeItem", "summarize", "lifeToDays", "DEFAULT_TARIFF_SEGMENTS"):
             self.assertIn(name + ":", js)
         self.assertIn("MONTH_DAYS", js)
         self.assertIn("payback_mode", js)
@@ -94,6 +94,12 @@ class UiTests(unittest.TestCase):
             "f-note",
         ):
             self.assertIn(field, js)
+
+    def test_tag_manager_ui(self):
+        js = self.read("app.js")
+        for token in ("tag-manager", "data-tag-add-primary", "data-tag-add-child", "readTagManager", "tagManagerHtml"):
+            self.assertIn(token, js)
+        self.assertIn("children", js)
 
     def test_accessibility_basics(self):
         html = self.read("index.html")

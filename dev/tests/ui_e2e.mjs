@@ -96,6 +96,15 @@ await page.evaluate(() => {
   el.checked = true;
   el.dispatchEvent(new Event("change", { bubbles: true }));
 });
+// 标签管理：给数码加二级标签，并新建一个一级标签
+const digitalGroup = page.locator('[data-tag-key="digital"]');
+await digitalGroup.locator(".tag-child-input").fill("测试标签");
+await digitalGroup.locator("[data-tag-add-child]").click();
+await page.fill("#new-primary-label", "测试分类");
+await page.click("[data-tag-add-primary]");
+assert.match(await text(page, "#tag-manager"), /测试标签/);
+assert.match(await text(page, "#tag-manager"), /测试分类/);
+console.log("✓ 标签管理新增");
 await page.click('[data-action="save-settings"]');
 await page.waitForTimeout(500);
 assert.match(await text(page, "#toast-region"), /设置已保存/);

@@ -62,17 +62,28 @@ class App:
 
     # ------------------------------------------------------------------ 读取
     def meta(self) -> Dict[str, Any]:
+        settings = self.store.get_settings()
+        tags = settings.get("tags") or calc.default_tags()
         return {
             "app": calc.APP_ID,
             "name": calc.APP_NAME,
             "version": __version__,
-            "categories": [{"key": key, "label": label} for key, label in calc.CATEGORIES.items()],
+            "categories": [
+                {
+                    "key": tag["key"],
+                    "label": tag["label"],
+                    "icon": tag.get("icon") or "other",
+                    "children": list(tag.get("children") or []),
+                }
+                for tag in tags
+            ],
+            "tags": tags,
             "life_units": [{"key": key, "label": label} for key, label in calc.LIFE_UNITS.items()],
             "payback_modes": [
                 {"key": "usage", "label": calc.PAYBACK_MODES["usage"], "hint": "按已用天数占预计寿命的比例回本"},
                 {"key": "saving", "label": calc.PAYBACK_MODES["saving"], "hint": "按每天比替代方案省下的钱回本"},
             ],
-            "defaults": calc.DEFAULT_SETTINGS,
+            "defaults": settings,
             "today": self.today_fn().isoformat(),
         }
 
@@ -163,12 +174,13 @@ class App:
                 "备注",
             ]
         )
+        settings = self.store.get_settings()
         for item in self.computed_items(include_archived=True):
             c = item["calc"]
             writer.writerow(
                 [
                     item["name"],
-                    calc.CATEGORIES.get(item.get("category"), "其他"),
+                    calc.category_label(item.get("category"), settings),
                     item.get("subcategory") or "",
                     item["purchase_date"],
                     "%.2f" % calc.to_float(item["price"]),

@@ -115,6 +115,19 @@
     return Calc.CATEGORIES[key] || "其他";
   }
 
+  function categoryMeta(key) {
+    if (!state.meta) return null;
+    for (var i = 0; i < state.meta.categories.length; i += 1) {
+      if (state.meta.categories[i].key === key) return state.meta.categories[i];
+    }
+    return null;
+  }
+
+  function categoryIcon(key) {
+    var meta = categoryMeta(key);
+    return icon((meta && meta.icon) || key);
+  }
+
   function categoryRank(key) {
     if (!state.meta) return 99;
     for (var i = 0; i < state.meta.categories.length; i += 1) {
@@ -450,7 +463,7 @@
           var share = total ? cat.daily_cost / total : 0;
           return (
             '<div class="list-row"><div class="list-name">' +
-            icon(cat.key) +
+            categoryIcon(cat.key) +
             "<span>" +
             esc(cat.label) +
             '</span><span class="tag">' +
@@ -502,7 +515,7 @@
             '<a class="list-row" href="#/item/' +
             esc(item.id) +
             '"><div class="list-name">' +
-            icon(item.category) +
+            categoryIcon(item.category) +
             "<span>" +
             esc(item.name) +
             '</span><span class="tag">' +
@@ -618,7 +631,7 @@
       '">' +
       '<div class="card-top">' +
       '<span class="icon-chip">' +
-      icon(item.category) +
+      categoryIcon(item.category) +
       "</span>" +
       '<div class="card-title"><h3>' +
       esc(item.name) +
@@ -657,7 +670,7 @@
       esc(item.id) +
       '" tabindex="0">' +
       '<td><div class="name-cell">' +
-      icon(item.category) +
+      categoryIcon(item.category) +
       "<span>" +
       esc(item.name) +
       "</span>" +
@@ -1066,7 +1079,7 @@
       icon("back") +
       " 返回清单</a>" +
       '<div class="detail-head"><div class="detail-title"><span class="icon-chip">' +
-      icon(item.category) +
+      categoryIcon(item.category) +
       "</span><div><h1>" +
       esc(item.name) +
       '</h1><div class="card-cat">' +
@@ -1538,7 +1551,7 @@
             '" data-cat="' +
             esc(cat.key) +
             '">' +
-            icon(cat.key) +
+            icon(cat.icon || cat.key) +
             esc(cat.label) +
             "</button>"
           );
@@ -1549,7 +1562,7 @@
       '<input class="input" id="f-subcat" maxlength="24" list="subcategory-options" autocomplete="off" placeholder="例如：电脑 / 空调 / 咖啡机" value="' +
       esc(data.subcategory) +
       '"><datalist id="subcategory-options"></datalist>' +
-      '<div class="hint">在一级标签下再细分一层，便于筛选；也可以自己输入。</div><div class="error" data-error="subcategory"></div></div>' +
+      '<div class="hint">在一级标签下再细分一层；没有的标签直接输入，保存后会自动加入标签库。</div><div class="error" data-error="subcategory"></div></div>' +
       '<div class="field-row"><div class="field" data-field="purchase_date"><label class="label" for="f-purchase">购买日期</label>' +
       '<input class="input" type="date" id="f-purchase" name="purchase_date" value="' +
       esc(data.purchase_date) +
@@ -1753,7 +1766,8 @@
   function updateSubcategoryOptions(primary, current) {
     var list = $("#subcategory-options");
     if (!list) return;
-    var values = (Calc.SUBCATEGORY_SUGGESTIONS[primary] || []).slice();
+    var meta = categoryMeta(primary);
+    var values = ((meta && meta.children) || []).slice();
     state.items.forEach(function (item) {
       if (item.category === primary && item.subcategory && values.indexOf(item.subcategory) < 0) {
         values.push(item.subcategory);
@@ -1946,6 +1960,49 @@
       .join("");
   }
 
+  function tagManagerHtml(tags) {
+    return (tags || [])
+      .map(function (tag) {
+        return (
+          '<div class="tag-group" data-tag-key="' +
+          esc(tag.key) +
+          '" data-tag-label="' +
+          esc(tag.label) +
+          '" data-tag-icon="' +
+          esc(tag.icon || "other") +
+          '">' +
+          '<div class="tag-group-head"><strong>' +
+          esc(tag.label) +
+          "</strong><span>" +
+          (tag.children || []).length +
+          " 个二级标签</span></div>" +
+          '<div class="tag-children">' +
+          (tag.children || [])
+            .map(function (child) {
+              return '<span class="tag-chip" data-value="' + esc(child) + '">' + esc(child) + "</span>";
+            })
+            .join("") +
+          "</div>" +
+          '<div class="tag-add-row"><input class="input tag-child-input" maxlength="24" placeholder="新增二级标签，如 显卡"><button type="button" class="btn btn-sm" data-tag-add-child>添加</button></div>' +
+          "</div>"
+        );
+      })
+      .join("");
+  }
+
+  function readTagManager() {
+    return $$("#tag-manager [data-tag-key]").map(function (group) {
+      return {
+        key: group.getAttribute("data-tag-key"),
+        label: group.getAttribute("data-tag-label"),
+        icon: group.getAttribute("data-tag-icon") || "other",
+        children: $$(".tag-chip", group).map(function (chip) {
+          return chip.getAttribute("data-value");
+        }),
+      };
+    });
+  }
+
   function readTariffRows() {
     return $$("#tariff-rows [data-tariff-row]").map(function (row) {
       return {
@@ -2017,6 +2074,14 @@
       (settings.payback_mode === "saving" ? "is-active" : "") +
       '" data-mode="saving">替代节省</button></div></div></div>' +
       "</div></section>" +
+      '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">标签管理</h2><p class="panel-sub">一级标签分组，二级标签细分；都可以自己加</p></div></div>' +
+      '<div class="panel-body">' +
+      '<div id="tag-manager">' +
+      tagManagerHtml(settings.tags || []) +
+      "</div>" +
+      '<div class="tag-add-primary"><input class="input" id="new-primary-label" maxlength="20" placeholder="新一级标签，如 宠物用品"><button type="button" class="btn btn-sm" data-tag-add-primary>新建一级标签</button></div>' +
+      '<p class="notice" style="margin-top:10px">示例：数码 → 手机 / 电脑 / 显卡 / 内存 / CPU / 主板 / 硬盘 / 显示器…；新增二级标签不必先来这里，直接在物品表单里输入并保存也会自动入库。</p>' +
+      "</div></section>" +
       '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">峰谷电价</h2><p class="panel-sub">分时计费，让夜间用电更便宜</p></div></div>' +
       '<div class="panel-body">' +
       '<label class="switch" style="margin-bottom:12px"><input type="checkbox" id="s-tariff-enabled" ' +
@@ -2032,7 +2097,7 @@
       "</div>" +
       '<p class="hint" id="tariff-hint"></p>' +
       '<p class="notice" style="margin-top:10px">启用后，没有单独填「固定电价」的电器会按用电时段计费；填写了开始时间就精确到窗口，没填则按全天平均电价。待机功耗全天摊开，也按平均电价计算。</p>' +
-      '<div class="form-actions" style="margin-top:14px"><span class="hint" style="margin-right:auto">默认值与峰谷方案会一起保存</span><button class="btn btn-primary" data-action="save-settings">保存设置</button></div>' +
+      '<div class="form-actions" style="margin-top:14px"><span class="hint" style="margin-right:auto">默认值、标签与峰谷方案会一起保存</span><button class="btn btn-primary" data-action="save-settings">保存设置</button></div>' +
       "</div></div></section>" +
       '<section class="panel"><div class="panel-head"><div><h2 class="panel-title">外观</h2><p class="panel-sub">只保存在当前浏览器</p></div></div>' +
       '<div class="panel-body"><div class="setting-row"><div class="setting-text"><h3>主题</h3><p>默认跟随系统；NAS 常常 24 小时亮着，深色更省眼。</p></div>' +
@@ -2084,6 +2149,58 @@
   }
 
   function bindSettings() {
+    var manager = $(".settings-stack");
+    if (manager) {
+      manager.addEventListener("click", function (event) {
+        var addChild = event.target.closest("[data-tag-add-child]");
+        if (addChild) {
+          var group = addChild.closest("[data-tag-key]");
+          var input = group.querySelector(".tag-child-input");
+          var value = input.value.trim();
+          if (!value) return;
+          var exists = $$(".tag-chip", group).some(function (chip) {
+            return chip.getAttribute("data-value") === value;
+          });
+          if (exists) {
+            toast("这个二级标签已经存在", "error");
+            return;
+          }
+          group.querySelector(".tag-children").insertAdjacentHTML(
+            "beforeend",
+            '<span class="tag-chip" data-value="' + esc(value) + '">' + esc(value) + "</span>"
+          );
+          input.value = "";
+          var count = group.querySelector(".tag-group-head span");
+          if (count) count.textContent = $$(".tag-chip", group).length + " 个二级标签";
+          return;
+        }
+        var addPrimary = event.target.closest("[data-tag-add-primary]");
+        if (addPrimary) {
+          var labelInput = $("#new-primary-label");
+          var label = labelInput.value.trim();
+          if (!label) return;
+          var duplicate = $$("#tag-manager [data-tag-key]").some(function (item) {
+            return item.getAttribute("data-tag-label") === label;
+          });
+          if (duplicate) {
+            toast("这个一级标签已经存在", "error");
+            return;
+          }
+          var key = "tag-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+          $("#tag-manager").insertAdjacentHTML(
+            "beforeend",
+            '<div class="tag-group" data-tag-key="' +
+              key +
+              '" data-tag-label="' +
+              esc(label) +
+              '" data-tag-icon="other"><div class="tag-group-head"><strong>' +
+              esc(label) +
+              '</strong><span>0 个二级标签</span></div><div class="tag-children"></div><div class="tag-add-row"><input class="input tag-child-input" maxlength="24" placeholder="新增二级标签，如 显卡"><button type="button" class="btn btn-sm" data-tag-add-child>添加</button></div></div>'
+          );
+          labelInput.value = "";
+        }
+      });
+    }
     var tariffRows = $("#tariff-rows");
     if (tariffRows) {
       tariffRows.addEventListener("click", function (event) {
@@ -2153,6 +2270,7 @@
             enabled: !!( $("#s-tariff-enabled") && $("#s-tariff-enabled").checked ),
             segments: readTariffRows(),
           },
+          tags: readTagManager(),
         };
         save.disabled = true;
         api("/api/settings", { method: "PUT", body: payload })
@@ -2251,7 +2369,7 @@
       '<div class="formula-row"><span>已回本</span><code>每天净省 × 已用天数（封顶于购买价）</code></div>' +
       '<div class="formula-row"><span>回本日</span><code>购买日 + ⌈购买价 ÷ 每天净省⌉ − 1</code></div></div>' +
       "<h2>5. 一二级标签</h2>" +
-      "<p><b>一级标签</b>是固定分类（数码、家电、厨具等），决定图标与首页构成；<b>二级标签</b>是可选细分（电脑、空调、咖啡机等），可以自由输入，也可以从建议里选。清单支持按二级标签继续筛选，搜索也会匹配二级标签。</p>" +
+      "<p><b>一级标签</b>决定图标与首页分组，默认有数码、家电、厨具等九类，也可以在「设置 → 标签管理」里新增；<b>二级标签</b>是可选细分（显卡、内存、CPU、空调、咖啡机等），既可以从建议里选，也可以直接输入新名字，保存物品时会自动加入标签库。清单支持按二级标签继续筛选，搜索也会匹配二级标签。</p>" +
       "<h2>6. 边界与取舍</h2>" +
       "<ul><li>折旧是线性的，现实中的二手价值并不线性；残值由你自己估，估 0 就是「用到报废」。</li>" +
       "<li>电费按铭牌功率估算，变频空调、冰箱的实际功率会随负载变化，结果只适合做量级判断。</li>" +

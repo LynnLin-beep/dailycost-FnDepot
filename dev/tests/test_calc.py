@@ -298,6 +298,74 @@ class TariffTests(unittest.TestCase):
         self.assertAlmostEqual(c["daily_electricity_cost"], round(3.3 * 5 / 7, 2))
 
 
+class TagLibraryTests(unittest.TestCase):
+    SETTINGS = {
+        "tags": [
+            {
+                "key": "digital",
+                "label": "数码",
+                "icon": "digital",
+                "children": ["手机", "显卡", "内存", "CPU", "主板"],
+            },
+            {"key": "tag-pet", "label": "宠物用品", "icon": "other", "children": ["猫粮", "猫砂"]},
+        ]
+    }
+
+    def test_default_tags_cover_new_subcategories(self):
+        tags = calc.default_tags()
+        digital = [tag for tag in tags if tag["key"] == "digital"][0]
+        for name in ("显卡", "内存", "CPU", "主板", "硬盘", "显示器"):
+            self.assertIn(name, digital["children"])
+
+    def test_custom_primary_and_secondary(self):
+        item = calc.normalize_item(
+            {
+                "name": "猫粮",
+                "purchase_date": "2026-01-01",
+                "price": 199,
+                "life_value": 1,
+                "life_unit": "month",
+                "category": "tag-pet",
+                "subcategory": "猫粮",
+            },
+            self.SETTINGS,
+        )
+        computed = calc.compute_item(item, today=TODAY, settings=self.SETTINGS)
+        self.assertEqual(computed["category_label"], "宠物用品")
+        self.assertEqual(computed["category_icon"], "other")
+        self.assertEqual(computed["subcategory"], "猫粮")
+
+    def test_custom_primary_unknown_without_settings(self):
+        with self.assertRaises(calc.ValidationError):
+            calc.normalize_item(
+                {
+                    "name": "x",
+                    "purchase_date": "2026-01-01",
+                    "price": 1,
+                    "life_value": 1,
+                    "category": "tag-pet",
+                }
+            )
+
+    def test_normalize_tags_generates_key(self):
+        tags = calc.normalize_tags([{"label": "宠物用品", "children": ["猫粮", "猫粮", " 猫砂 "]}])
+        self.assertTrue(tags[0]["key"].startswith("tag-"))
+        self.assertEqual(tags[0]["children"], ["猫粮", "猫砂"])
+
+    def test_duplicate_tag_label_rejected(self):
+        with self.assertRaises(calc.ValidationError):
+            calc.normalize_tags(
+                [
+                    {"key": "a", "label": "重复"},
+                    {"key": "b", "label": "重复"},
+                ]
+            )
+
+    def test_category_label_helper(self):
+        self.assertEqual(calc.category_label("tag-pet", self.SETTINGS), "宠物用品")
+        self.assertEqual(calc.category_label("unknown", self.SETTINGS), "其他")
+
+
 class TagTests(unittest.TestCase):
     def test_subcategory_is_kept(self):
         item = calc.normalize_item(
@@ -443,11 +511,12 @@ class ValidationTests(unittest.TestCase):
             "power_w",
         )
 
-    def test_unknown_category_falls_back(self):
-        item = calc.normalize_item(
-            {"name": "x", "purchase_date": "2026-01-01", "price": 1, "life_value": 1, "category": "spaceship"}
-        )
-        self.assertEqual(item["category"], "other")
+    def test_unknown_category_is_rejected(self):
+        with self.assertRaises(calc.ValidationError) as ctx:
+            calc.normalize_item(
+                {"name": "x", "purchase_date": "2026-01-01", "price": 1, "life_value": 1, "category": "spaceship"}
+            )
+        self.assertIn("category", ctx.exception.fields)
 
     def test_note_too_long(self):
         self.assert_field(

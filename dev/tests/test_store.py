@@ -210,6 +210,29 @@ class StoreTests(unittest.TestCase):
         finally:
             check.close()
 
+    def test_custom_primary_tag(self):
+        tags = self.store.get_settings()["tags"]
+        tags.append({"key": "tag-pet", "label": "宠物用品", "icon": "other", "children": ["猫粮"]})
+        self.store.update_settings({"tags": tags})
+        item = self.store.create_item(payload(name="猫粮", category="tag-pet", subcategory="猫粮"))
+        self.assertEqual(item["category"], "tag-pet")
+        self.assertEqual(calc.category_label(item["category"], self.store.get_settings()), "宠物用品")
+
+    def test_new_subcategory_auto_registers(self):
+        self.store.create_item(payload(name="水冷散热器", category="digital", subcategory="水冷"))
+        digital = [tag for tag in self.store.get_settings()["tags"] if tag["key"] == "digital"][0]
+        self.assertIn("水冷", digital["children"])
+        # 再创建一次不应重复
+        self.store.create_item(payload(name="水冷头", category="digital", subcategory="水冷"))
+        digital = [tag for tag in self.store.get_settings()["tags"] if tag["key"] == "digital"][0]
+        self.assertEqual(digital["children"].count("水冷"), 1)
+
+    def test_update_registers_new_subcategory(self):
+        item = self.store.create_item(payload(category="digital", subcategory="显卡"))
+        self.store.update_item(item["id"], {"subcategory": "声卡"})
+        digital = [tag for tag in self.store.get_settings()["tags"] if tag["key"] == "digital"][0]
+        self.assertIn("声卡", digital["children"])
+
     def test_tariff_settings_roundtrip(self):
         tariff = {
             "enabled": True,

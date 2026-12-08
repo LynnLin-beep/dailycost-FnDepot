@@ -175,6 +175,34 @@ class WebTests(unittest.TestCase):
         status, _, _ = self.json_request("DELETE", "/api/items/" + item["id"])
         self.assertEqual(status, 404)
 
+    def test_custom_tag_lifecycle(self):
+        status, _, data = self.json_request("GET", "/api/settings")
+        tags = data["settings"]["tags"]
+        tags.append({"key": "tag-pet", "label": "宠物用品", "icon": "other", "children": []})
+        status, _, data = self.json_request("PUT", "/api/settings", {"tags": tags})
+        self.assertEqual(status, 200)
+        self.assertEqual([t for t in data["settings"]["tags"] if t["key"] == "tag-pet"][0]["label"], "宠物用品")
+
+        status, _, item = self.json_request(
+            "POST",
+            "/api/items",
+            payload(name="猫粮", category="tag-pet", subcategory="猫粮", electricity={"enabled": False}),
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(item["category_label"], "宠物用品")
+        self.assertEqual(item["subcategory"], "猫粮")
+
+        status, _, meta = self.json_request("GET", "/api/meta")
+        pet = [tag for tag in meta["categories"] if tag["key"] == "tag-pet"][0]
+        self.assertIn("猫粮", pet["children"])
+        self.assertTrue(any("显卡" in tag.get("children", []) for tag in meta["categories"]))
+
+        status, _, listing = self.json_request("GET", "/api/items")
+        self.assertEqual(listing["summary"]["categories"][0]["label"], "宠物用品")
+
+        status, _, raw = self.request("GET", "/api/export.csv")
+        self.assertIn("宠物用品", raw.decode("utf-8"))
+
     def test_settings(self):
         status, _, data = self.json_request("GET", "/api/settings")
         self.assertEqual(status, 200)

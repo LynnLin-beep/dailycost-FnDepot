@@ -240,6 +240,7 @@ class Store:
                 "INSERT INTO items (%s) VALUES (%s)" % (columns, placeholders),
                 tuple(params.values()),
             )
+        self._register_subcategory(normalized["category"], normalized.get("subcategory", ""))
         created = self.get_item(item_id)
         assert created is not None
         return created
@@ -270,6 +271,7 @@ class Store:
         values = tuple(value for key, value in params.items() if key != "id")
         with self._write() as conn:
             conn.execute("UPDATE items SET %s WHERE id = ?" % assignments, values + (item_id,))
+        self._register_subcategory(normalized["category"], normalized.get("subcategory", ""))
         return self.get_item(item_id)
 
     def delete_item(self, item_id: str) -> bool:
@@ -314,6 +316,10 @@ class Store:
             clean["tariff"] = calc.normalize_tariff(clean.get("tariff"))
         except calc.ValidationError:
             clean["tariff"] = calc.default_tariff()
+        try:
+            clean["tags"] = calc.normalize_tags(clean.get("tags"))
+        except calc.ValidationError:
+            clean["tags"] = calc.default_tags()
         return clean
 
     def update_settings(self, patch: Dict[str, Any]) -> Dict[str, Any]:
@@ -327,6 +333,8 @@ class Store:
             raise calc.ValidationError({"payback_mode": "未知的回本口径"})
         if "tariff" in allowed:
             allowed["tariff"] = calc.normalize_tariff(allowed["tariff"])
+        if "tags" in allowed:
+            allowed["tags"] = calc.normalize_tags(allowed["tags"])
         with self._write() as conn:
             for key, value in allowed.items():
                 conn.execute(
@@ -335,6 +343,22 @@ class Store:
                     (key, json.dumps(value, ensure_ascii=False)),
                 )
         return self.get_settings()
+
+    def _register_subcategory(self, category: str, subcategory: str) -> None:
+        """把用户新输入的二级标签自动加入标签库。"""
+        name = (subcategory or "").strip()
+        if not name:
+            return
+        settings = self.get_settings()
+        tags = settings.get("tags") or []
+        for tag in tags:
+            if tag.get("key") != category:
+                continue
+            children = tag.setdefault("children", [])
+            if name not in children:
+                children.append(name)
+                self.update_settings({"tags": tags})
+            return
 
     # ------------------------------------------------------------------ 导入导出
     def export_data(self) -> Dict[str, Any]:
@@ -358,11 +382,14 @@ class Store:
         if mode not in ("merge", "replace"):
             raise calc.ValidationError({"mode": "未知的导入方式"})
 
+        base_settings = self.get_settings()
+        if isinstance(settings.get("tags"), list):
+            base_settings = {**base_settings, "tags": settings["tags"]}
         normalized: List[Dict[str, Any]] = []
         errors: Dict[str, str] = {}
         for index, raw in enumerate(items):
             try:
-                normalized.append(calc.normalize_item(raw, self.get_settings()))
+                normalized.append(calc.normalize_item(raw, base_settings))
             except calc.ValidationError as exc:
                 label = str(raw.get("name") or "第 %d 条" % (index + 1)) if isinstance(raw, dict) else "第 %d 条" % (index + 1)
                 errors[label] = "；".join(exc.fields.values())
@@ -402,6 +429,8 @@ class Store:
                         "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                         (key, json.dumps(value, ensure_ascii=False)),
                     )
+        for item in normalized:
+            self._register_subcategory(item.get("category", ""), item.get("subcategory", ""))
         return {"imported": len(normalized), "mode": mode}
 
     # ------------------------------------------------------------------ 示例 / 重置

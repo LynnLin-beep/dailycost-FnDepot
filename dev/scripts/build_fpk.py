@@ -174,7 +174,7 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
     app.update(
         {
             "display_name": "日摊 · 生活成本账本",
-            "desc": "记录购买时间、价格与预计使用时长，算出日均生活成本、电费与已回本进度。",
+            "desc": "记录购买时间、价格与预计使用时长，算出日均生活成本、峰谷电费与已回本进度；支持商品一二级标签与自定义标签。",
             "platform": ["all"],
             "maintainer": "LynnLin-beep",
             "maintainer_url": "https://github.com/LynnLin-beep",

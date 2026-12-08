@@ -4,11 +4,11 @@
 
 | 应用 | 版本 | 分类 | 平台 | 安装包 |
 | --- | --- | --- | --- | --- |
-| **日摊 · 生活成本账本** | 1.1.0 | 生活服务 | all | [dailycost-1.1.0.fpk](dailycost/fpk/dailycost-1.1.0.fpk) |
+| **日摊 · 生活成本账本** | 1.2.0 | 生活服务 | all | [dailycost-1.2.0.fpk](dailycost/fpk/dailycost-1.2.0.fpk) |
 
 开发者 / 维护者：**LynnLin-beep**（<https://github.com/LynnLin-beep>）
 
-日摊把一次性支出摊到每一天：输入购买时间、价格、预计使用时长，算出**日均生活成本**；电器可叠加功率、电价、待机功耗与**峰谷分时电价**；商品支持**一级 / 二级标签**；并给出**已回本金额、回本进度与预计回本日**。纯 Python 标准库 + SQLite，零第三方依赖，数据只保存在 NAS。
+日摊把一次性支出摊到每一天：输入购买时间、价格、预计使用时长，算出**日均生活成本**；电器可叠加功率、电价、待机功耗与**峰谷分时电价**；商品支持**一级 / 二级标签**（两级均可自己新增）；并给出**已回本金额、回本进度与预计回本日**。纯 Python 标准库 + SQLite，零第三方依赖，数据只保存在 NAS。
 
 ![概览](dailycost/Preview/1.png)
 
@@ -25,7 +25,7 @@
 
 > **仓库命名**：当前仓库为 `dailycost-FnDepot`。FnDepot 聚合器按仓库名检索 `fndepot`，因此仓库名必须包含该词（大小写不敏感）；根目录必须存在严格 JSON 的 `fnpack.json`。
 
-也可以不走应用源，直接把 [dailycost-1.1.0.fpk](dailycost/fpk/dailycost-1.1.0.fpk) 下载到本地，在飞牛「应用中心 → 手动安装」中选择安装。
+也可以不走应用源，直接把 [dailycost-1.2.0.fpk](dailycost/fpk/dailycost-1.2.0.fpk) 下载到本地，在飞牛「应用中心 → 手动安装」中选择安装。
 
 ## 界面
 
@@ -67,11 +67,12 @@
 │   ├── RELEASE_NOTES.md
 │   └── fpk/
 │       ├── dailycost-1.0.0.fpk
-│       └── dailycost-1.1.0.fpk
+│       ├── dailycost-1.1.0.fpk
+│       └── dailycost-1.2.0.fpk
 ├── dev/                     # 开发源码与工具（不参与源索引）
 │   ├── src/dailycost/       # Python 计算引擎、存储、HTTP 服务、前端
 │   ├── fnpack/              # fnOS 包骨架（manifest / 生命周期 / 权限 / 桌面入口）
-│   ├── tests/               # 113 条 Python 测试 + JS 一致性 + Playwright E2E
+│   ├── tests/               # 124 条 Python 测试 + JS 一致性 + Playwright E2E
 │   ├── scripts/             # 构建、图标、校验、截图
 │   ├── docs/                # 设计说明、安装排障、界面截图
 │   └── tools/fnpack         # 官方 fnpack 1.3.3（x86_64）

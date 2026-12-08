@@ -37,17 +37,6 @@
     { label: "平", start: "21:00", end: "24:00", price: 0.65 },
   ];
 
-  var SUBCATEGORY_SUGGESTIONS = {
-    digital: ["手机", "电脑", "平板", "耳机", "相机", "穿戴", "存储", "配件"],
-    appliance: ["空调", "冰箱", "洗衣机", "厨房电器", "清洁电器", "影音电器", "生活电器"],
-    furniture: ["座椅", "桌柜", "床品", "收纳", "灯具", "其他"],
-    kitchen: ["锅具", "咖啡机", "小家电", "餐具", "水具", "其他"],
-    clothing: ["上衣", "裤装", "鞋靴", "配饰", "箱包", "其他"],
-    transport: ["自行车", "电动车", "汽车用品", "通勤装备", "其他"],
-    sport: ["健身器材", "户外装备", "球类", "运动服饰", "其他"],
-    entertainment: ["游戏", "影音", "玩具", "收藏", "其他"],
-    other: ["其他"],
-  };
 
   function parseHHMM(value, allow24) {
     if (value === null || value === undefined || value === "") return null;
@@ -490,7 +479,6 @@
   return {
     CATEGORIES: CATEGORIES,
     LIFE_UNITS: LIFE_UNITS,
-    SUBCATEGORY_SUGGESTIONS: SUBCATEGORY_SUGGESTIONS,
     DEFAULT_TARIFF_SEGMENTS: DEFAULT_TARIFF_SEGMENTS,
     MONTH_DAYS: MONTH_DAYS,
     computeItem: computeItem,

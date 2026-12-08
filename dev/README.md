@@ -13,7 +13,7 @@
 ```bash
 cd dev
 
-make test          # 113 条 Python 测试（计算 / 存储 / 接口 / 打包 / UI 静态检查）
+make test          # 124 条 Python 测试（计算 / 存储 / 接口 / 打包 / UI 静态检查）
 make test-js       # 94 组向量、5247 个字段：calc.js vs calc.py
 make validate      # FnDepot V2 源索引校验（根目录 fnpack.json）
 make icons         # 生成 64 / 256 图标

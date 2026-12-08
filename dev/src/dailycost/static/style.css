@@ -2645,3 +2645,89 @@ table.items .name-cell svg {
     min-width: 380px;
   }
 }
+
+/* ---------------------------------------------------------------- 标签管理 */
+#tag-manager {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+
+.tag-group {
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.tag-group:first-child {
+  padding-top: 0;
+}
+
+.tag-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tag-group-head strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.tag-group-head span {
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+.tag-children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 24px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.tag-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.tag-add-row .input {
+  max-width: 240px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+
+.tag-add-primary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 14px;
+}
+
+.tag-add-primary .input {
+  max-width: 240px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+}
+
+@media (max-width: 760px) {
+  #tag-manager {
+    grid-template-columns: 1fr;
+    column-gap: 0;
+  }
+}

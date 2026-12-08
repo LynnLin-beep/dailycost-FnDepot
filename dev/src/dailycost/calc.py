@@ -20,6 +20,7 @@ from __future__ import annotations
 import calendar
 import math
 import re
+import uuid
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -63,17 +64,13 @@ DEFAULT_TARIFF_SEGMENTS = [
 
 DEFAULT_TARIFF: Dict[str, Any] = {"enabled": False, "segments": DEFAULT_TARIFF_SEGMENTS}
 
-DEFAULT_SETTINGS: Dict[str, Any] = {
-    "electricity_price": 0.6,
-    "payback_mode": "usage",
-    "currency": "CNY",
-    "tariff": DEFAULT_TARIFF,
-}
-
-#: 一级标签对应的二级标签建议；用户也可以自由输入。
-SUBCATEGORY_SUGGESTIONS: Dict[str, List[str]] = {
-    "digital": ["手机", "电脑", "平板", "耳机", "相机", "穿戴", "存储", "配件"],
-    "appliance": ["空调", "冰箱", "洗衣机", "厨房电器", "清洁电器", "影音电器", "生活电器"],
+#: 一级标签的默认二级标签。用户可以自由输入新的二级标签，保存时自动入库。
+DEFAULT_TAG_CHILDREN: Dict[str, List[str]] = {
+    "digital": [
+        "手机", "电脑", "平板", "显卡", "内存", "CPU", "主板", "硬盘", "显示器",
+        "键盘", "鼠标", "耳机", "相机", "穿戴", "路由", "NAS", "配件", "个护",
+    ],
+    "appliance": ["空调", "冰箱", "洗衣机", "厨房电器", "清洁电器", "影音电器", "生活电器", "个护电器"],
     "furniture": ["座椅", "桌柜", "床品", "收纳", "灯具", "其他"],
     "kitchen": ["锅具", "咖啡机", "小家电", "餐具", "水具", "其他"],
     "clothing": ["上衣", "裤装", "鞋靴", "配饰", "箱包", "其他"],
@@ -82,6 +79,22 @@ SUBCATEGORY_SUGGESTIONS: Dict[str, List[str]] = {
     "entertainment": ["游戏", "影音", "玩具", "收藏", "其他"],
     "other": ["其他"],
 }
+
+DEFAULT_TAGS: List[Dict[str, Any]] = [
+    {"key": key, "label": label, "icon": key, "children": list(DEFAULT_TAG_CHILDREN.get(key, []))}
+    for key, label in CATEGORIES.items()
+]
+
+DEFAULT_SETTINGS: Dict[str, Any] = {
+    "electricity_price": 0.6,
+    "payback_mode": "usage",
+    "currency": "CNY",
+    "tariff": DEFAULT_TARIFF,
+    "tags": DEFAULT_TAGS,
+}
+
+#: 兼容旧版前端的常量；新代码请从 settings.tags 读取。
+SUBCATEGORY_SUGGESTIONS: Dict[str, List[str]] = DEFAULT_TAG_CHILDREN
 
 MAX_PRICE = 1_000_000_000.0
 MAX_LIFE_DAYS = 365 * 200
@@ -232,6 +245,89 @@ def default_tariff() -> Dict[str, Any]:
     return {"enabled": False, "segments": [dict(segment) for segment in DEFAULT_TARIFF_SEGMENTS]}
 
 
+def default_tags() -> List[Dict[str, Any]]:
+    return [
+        {"key": tag["key"], "label": tag["label"], "icon": tag.get("icon") or "other", "children": list(tag["children"])}
+        for tag in DEFAULT_TAGS
+    ]
+
+
+def normalize_tags(raw: Any) -> List[Dict[str, Any]]:
+    """校验一级 / 二级标签库。缺 key 的一级标签会自动生成稳定 key。"""
+    if raw is None:
+        return default_tags()
+    if not isinstance(raw, list) or not (1 <= len(raw) <= 60):
+        raise ValidationError({"tags": "标签库必须是 1–60 个一级标签"})
+    tags: List[Dict[str, Any]] = []
+    seen_keys = set()
+    seen_labels = set()
+    for index, tag in enumerate(raw, 1):
+        if not isinstance(tag, dict):
+            raise ValidationError({"tags": "第 %d 个一级标签格式不正确" % index})
+        label = str(tag.get("label") or "").strip()
+        if not label:
+            raise ValidationError({"tags": "第 %d 个一级标签缺少名称" % index})
+        if len(label) > 20:
+            raise ValidationError({"tags": "一级标签名称最多 20 个字"})
+        if label in seen_labels:
+            raise ValidationError({"tags": "一级标签重复：%s" % label})
+        key = str(tag.get("key") or "").strip()
+        if not key:
+            key = "tag-" + uuid.uuid4().hex[:8]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", key):
+            raise ValidationError({"tags": "一级标签 key 不合法：%s" % key})
+        if key in seen_keys:
+            raise ValidationError({"tags": "一级标签 key 重复：%s" % key})
+        icon = str(tag.get("icon") or "other").strip() or "other"
+        children_raw = tag.get("children") or []
+        if not isinstance(children_raw, list) or len(children_raw) > 200:
+            raise ValidationError({"tags": "一级标签「%s」的二级标签必须是数组（最多 200 个）" % label})
+        children: List[str] = []
+        seen_children = set()
+        for child in children_raw:
+            name = str(child or "").strip()
+            if not name:
+                continue
+            if len(name) > 24:
+                raise ValidationError({"tags": "二级标签最多 24 个字：%s" % name})
+            if name not in seen_children:
+                children.append(name)
+                seen_children.add(name)
+        tags.append({"key": key, "label": label, "icon": icon, "children": children})
+        seen_keys.add(key)
+        seen_labels.add(label)
+    return tags
+
+
+def tag_map(settings: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
+    settings = settings or {}
+    tags = settings.get("tags") if isinstance(settings, dict) else None
+    try:
+        normalized = normalize_tags(tags)
+    except ValidationError:
+        normalized = default_tags()
+    return {tag["key"]: tag for tag in normalized}
+
+
+def category_label(key: Any, settings: Optional[Dict[str, Any]] = None) -> str:
+    tag = tag_map(settings).get(str(key or ""))
+    if tag:
+        return str(tag["label"])
+    return CATEGORIES.get(str(key or ""), "其他")
+
+
+def category_icon(key: Any, settings: Optional[Dict[str, Any]] = None) -> str:
+    tag = tag_map(settings).get(str(key or ""))
+    if tag:
+        return str(tag.get("icon") or "other")
+    return "other"
+
+
+def primary_children(key: Any, settings: Optional[Dict[str, Any]] = None) -> List[str]:
+    tag = tag_map(settings).get(str(key or ""))
+    return list(tag.get("children") or []) if tag else []
+
+
 def normalize_tariff(raw: Any) -> Dict[str, Any]:
     """校验并整理峰谷方案。启用时必须恰好铺满 24 小时，且时段不重叠。"""
     if raw is None:
@@ -348,7 +444,9 @@ def normalize_item(raw: Optional[Dict[str, Any]], settings: Optional[Dict[str, A
         fields["name"] = "名字最多 80 个字"
 
     category = str(raw.get("category") or "other").strip()
-    if category not in CATEGORIES:
+    known_tags = tag_map(settings)
+    if category not in known_tags and category not in CATEGORIES:
+        fields["category"] = "请选择有效的一级标签"
         category = "other"
 
     subcategory = str(raw.get("subcategory") or "").strip()
@@ -712,6 +810,8 @@ def compute_item(
         "alt_daily_cost": money(alt_daily),
     }
     result = dict(item)
+    result["category_label"] = category_label(result.get("category"), settings)
+    result["category_icon"] = category_icon(result.get("category"), settings)
     result["calc"] = calc
     return result
 
@@ -734,7 +834,14 @@ def summarize(items: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     for it in computed:
         key = str(it.get("category") or "other")
         bucket = categories.setdefault(
-            key, {"key": key, "label": CATEGORIES.get(key, "其他"), "count": 0, "invested": 0.0, "daily_cost": 0.0}
+            key,
+            {
+                "key": key,
+                "label": it.get("category_label") or CATEGORIES.get(key, "其他"),
+                "count": 0,
+                "invested": 0.0,
+                "daily_cost": 0.0,
+            },
         )
         bucket["count"] += 1
         bucket["invested"] += to_float(it.get("price"))

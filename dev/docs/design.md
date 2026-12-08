@@ -1,6 +1,6 @@
 # 日摊 · 设计说明
 
-> 版本 1.1.0 · 2026-12-09
+> 版本 1.2.0 · 2026-12-09
 >
 > 这份文档记录 v1 的目标、数据模型、计算口径、架构取舍与验收方式，方便后续维护者在不破坏既有语义的前提下扩展。
 
@@ -86,7 +86,13 @@ payback_date     = purchase_date + ceil(price / net_daily_saving) − 1   (net >
 
 ### 2.5 一二级标签
 
-一级标签为固定九类，决定图标、首页构成与主筛选；二级标签为可选自由文本（≤24 字），用于细分（电脑 / 空调 / 咖啡机…），支持建议值、按二级筛选与搜索匹配。
+标签库保存在设置 `settings.tags` 中，结构为 `[{key, label, icon, children[]}]`：
+
+- 默认九类一级标签来自固定分类，二级标签内置常用值（数码包含显卡 / 内存 / CPU / 主板 / 硬盘 / 显示器等）。
+- 一级标签可在设置中新增；缺 key 时由服务端生成 `tag-<随机>` 稳定 key。
+- 二级标签可在设置中新增，也可在物品表单里直接输入；保存物品时自动登记到对应一级标签的 `children`。
+- 一级标签决定图标、首页构成、主筛选与 CSV 导出；二级标签用于细分筛选与搜索。
+- 标签库随 JSON 备份导出 / 导入；导入时也会补齐物品中出现但标签库缺失的二级标签。
 
 ### 2.6 汇总
 
@@ -136,8 +142,8 @@ Python 标准库 HTTP 服务（web.py）
 | --- | --- | --- |
 | id | TEXT PK | uuid4 hex |
 | name | TEXT | 1–80 字 |
-| category | TEXT | 一级标签：digital / appliance / furniture / kitchen / clothing / transport / sport / entertainment / other |
-| subcategory | TEXT | 二级标签，自由文本（如 电脑 / 空调 / 咖啡机） |
+| category | TEXT | 一级标签 key（默认九类或自定义 `tag-...`） |
+| subcategory | TEXT | 二级标签，自由文本（如 显卡 / 内存 / 咖啡机）；保存时自动入标签库 |
 | purchase_date | TEXT | `YYYY-MM-DD` |
 | price / residual | REAL | 元 |
 | life_value / life_unit | REAL / TEXT | 天 / 月 / 年 |
@@ -151,7 +157,7 @@ Python 标准库 HTTP 服务（web.py）
 | archived / is_demo | INTEGER | 归档 / 示例标记 |
 | created_at / updated_at | INTEGER | Unix 秒 |
 
-`settings` 表为 key/value（JSON 值）：`electricity_price`、`payback_mode`、`currency`、`tariff`（enabled + segments）。
+`settings` 表为 key/value（JSON 值）：`electricity_price`、`payback_mode`、`currency`、`tariff`（enabled + segments）、`tags`（一级/二级标签库）。
 
 ## 5. API
 
@@ -190,10 +196,10 @@ Python 标准库 HTTP 服务（web.py）
 
 ## 7. 测试策略
 
-- **计算**：50 条单元测试，覆盖闰年、月底、未来购买、残值、封顶、负净省、峰谷窗口/跨零点/平均价、待机功率等；
-- **存储**：21 条，覆盖 CRUD、设置、峰谷方案校验、v1→v2 迁移、导入导出、示例、重置、持久化；
-- **接口**：27 条，覆盖路由、校验、静态资源、路径穿越、安全头、keep-alive body 污染回归；
-- **打包 / 源索引**：6 条；**UI 静态检查**：9 条；
+- **计算**：56 条单元测试，覆盖闰年、月底、未来购买、残值、封顶、负净省、峰谷窗口/跨零点/平均价、待机功率等；
+- **存储**：24 条，覆盖 CRUD、设置、峰谷方案校验、v1→v2 迁移、标签自动登记、导入导出、示例、重置、持久化；
+- **接口**：28 条，覆盖路由、校验、静态资源、路径穿越、安全头、keep-alive body 污染回归；
+- **打包 / 源索引**：6 条；**UI 静态检查**：10 条；
 - **前端一致性**：`node tests/js_calc.test.mjs`，94 组向量、5247 个字段与 Python 逐项比对；
 - **端到端**：Playwright 真浏览器走完「新建 → 详情 → 编辑 → 设置 → 归档 → 归档箱 → 删除 → 示例 → 导入 → 主题 → 移动端」，并断言无控制台错误；
 - **视觉回归**：`dev/scripts/screenshot.mjs` 输出桌面 / 深色 / 手机共 14 张截图。

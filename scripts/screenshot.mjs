@@ -39,7 +39,12 @@ await page.click('[data-nav="items"]');
 await page.waitForSelector(".item-grid");
 await shoot(page, "02-items");
 
-await page.click(".item-grid .card");
+const applianceCard = page.locator('a.card:has-text("一级能效变频空调")');
+if (await applianceCard.count()) {
+  await applianceCard.first().click();
+} else {
+  await page.click(".item-grid .card");
+}
 await page.waitForSelector(".ring");
 await shoot(page, "03-detail");
 await shoot(page, "03-detail-full", true);

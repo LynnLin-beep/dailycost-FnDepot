@@ -842,6 +842,7 @@
     var elecShare = totalDaily ? c.daily_electricity_cost / totalDaily : 0;
     var otherShare = totalDaily ? c.other_daily_cost / totalDaily : 0;
 
+    var paidBase = c.payback_mode === "saving" || c.depreciable <= 0 ? num(item.price) : num(c.depreciable);
     var statusLine =
       c.status === "upcoming"
         ? "还没到购买日"
@@ -945,9 +946,9 @@
       '<div class="ring-sub"><b>' +
       fmtMoney(c.paid_back_amount, 0) +
       "</b> / " +
-      fmtMoney(item.price, 0) +
+      fmtMoney(paidBase, 0) +
       " · " +
-      (c.payback_mode === "saving" ? "替代节省口径" : "使用进度口径") +
+      (c.payback_mode === "saving" ? "替代节省口径" : "使用进度口径（按可折旧额）") +
       "</div>" +
       '<div class="ring-sub" style="font-size:12px;color:var(--faint)">' +
       statusLine +
@@ -976,13 +977,22 @@
       " 天</div></div>" +
       "</div>" +
       '<div class="facts">' +
-      '<div class="fact"><div class="fact-label">预计回本日</div><div class="fact-value">' +
-      (c.payback_date ? fmtDate(c.payback_date) : "不会回本") +
-      (c.payback_days_left && c.payback_ratio < 1 ? ' <small>' + c.payback_days_left + " 天</small>" : "") +
-      "</div></div>" +
-      '<div class="fact"><div class="fact-label">预计寿命终点</div><div class="fact-value">' +
-      fmtDate(c.end_date) +
-      "</div></div>" +
+      (c.payback_mode === "usage"
+        ? '<div class="fact"><div class="fact-label">预计回本日</div><div class="fact-value">' +
+          fmtDate(c.end_date) +
+          "</div></div>" +
+          '<div class="fact"><div class="fact-label">已用天数</div><div class="fact-value">' +
+          c.days_owned +
+          " / " +
+          c.days_expected +
+          " <small>天</small></div></div>"
+        : '<div class="fact"><div class="fact-label">预计回本日</div><div class="fact-value">' +
+          (c.payback_date ? fmtDate(c.payback_date) : "不会回本") +
+          (c.payback_days_left && c.payback_ratio < 1 ? ' <small>' + c.payback_days_left + " 天</small>" : "") +
+          "</div></div>" +
+          '<div class="fact"><div class="fact-label">预计寿命终点</div><div class="fact-value">' +
+          fmtDate(c.end_date) +
+          "</div></div>") +
       '<div class="fact"><div class="fact-label">累计花费</div><div class="fact-value">' +
       fmtMoney(c.accrued_total_cost, 0) +
       "</div></div>" +
@@ -1064,7 +1074,7 @@
       var rough = value / count;
       var mag = Math.pow(10, Math.floor(Math.log(rough) / Math.LN10));
       var norm = rough / mag;
-      var factor = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10;
+      var factor = norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 3 ? 3 : norm <= 4 ? 4 : norm <= 5 ? 5 : 10;
       return factor * mag;
     }
 
@@ -1106,6 +1116,14 @@
         " L" + x(solid[0].day).toFixed(1) + " " + (pad.t + innerH) + " Z";
     }
 
+    var todayPoint = series.filter(function (p) {
+      return p.is_today;
+    })[0];
+    var todayBand = todayPoint && todayPoint.day > 1
+      ? '<rect x="' + pad.l + '" y="' + pad.t + '" width="' + (x(todayPoint.day) - pad.l).toFixed(1) +
+        '" height="' + innerH + '" fill="var(--surface-2)" opacity="0.6"/>'
+      : "";
+
     var grid = "";
     for (var g = 0; g <= ticks; g += 1) {
       var value = (maxY / ticks) * g;
@@ -1137,7 +1155,7 @@
         return Math.abs(p.day - day) < Math.abs(best.day - day) ? p : best;
       }, series[0]);
       var label = point.date || "";
-      label = longSpan ? label.slice(2, 7).replace("-", "/") : label.slice(5).replace("-", "/");
+      label = longSpan ? label.slice(0, 4) : label.slice(5).replace("-", "/");
       xLabels +=
         '<text x="' +
         x(point.day).toFixed(1) +
@@ -1193,6 +1211,7 @@
       " " +
       H +
       '" role="img" aria-label="累计花费随使用天数变化">' +
+      todayBand +
       "<defs><linearGradient id=\"areaGradient\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"var(--accent)\" stop-opacity=\"0.22\"/><stop offset=\"100%\" stop-color=\"var(--accent)\" stop-opacity=\"0\"/></linearGradient></defs>" +
       grid +
       (area ? '<path class="series-area" d="' + area + '"/>' : "") +
@@ -1508,7 +1527,8 @@
     totalEl.parentNode.classList.toggle("is-empty", !hasPrice);
     $("#preview-dep").textContent = hasPrice ? fmtMoney(c.daily_depreciation) : "—";
     $("#preview-elec").textContent = c.electricity_enabled ? fmtMoney(c.daily_electricity_cost) : "—";
-    $("#preview-paid").textContent = hasPrice ? fmtMoney(c.paid_back_amount, 0) + " / " + fmtMoney(raw.price, 0) : "—";
+    var paidBase = c.payback_mode === "saving" || c.depreciable <= 0 ? Number(raw.price) || 0 : c.depreciable;
+    $("#preview-paid").textContent = hasPrice ? fmtMoney(c.paid_back_amount, 0) + " / " + fmtMoney(paidBase, 0) : "—";
     $("#preview-date").textContent = hasPrice && c.payback_date ? fmtDate(c.payback_date) : "—";
     $("#preview-pct").textContent = hasPrice ? fmtPct(c.payback_ratio) : "—";
     $("#preview-bar").style.width = (hasPrice ? Math.min(1, c.payback_ratio) * 100 : 0).toFixed(1) + "%";

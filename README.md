@@ -84,7 +84,7 @@ FnDepot V2 不强制目录布局，只要求根目录 `fnpack.json` 与其中相
 ```bash
 cd dev
 # 1. 修改 src/dailycost/__init__.py 的 __version__
-# 2. 更新 ../dailycost/RELEASE_NOTES.md
+# 2. 更新 ../dailycost/README.md 的版本号与 ../dailycost/RELEASE_NOTES.md
 python3 scripts/make_icons.py
 python3 scripts/build_fpk.py --changelog "本版本更新内容"
 python3 scripts/validate_source.py

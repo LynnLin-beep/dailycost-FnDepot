@@ -49,9 +49,9 @@ def sync_sources() -> None:
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(SRC, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
-    for source, destination in ((REPO / "LICENSE", "LICENSE"), (DIST / "README.md", "README.md")):
-        if source.exists():
-            shutil.copy2(source, PKG / "app" / "server" / destination)
+    license_file = REPO / "LICENSE"
+    if license_file.exists():
+        shutil.copy2(license_file, PKG / "app" / "server" / "LICENSE")
     print("已同步源码 -> %s" % target.relative_to(DEV))
 
 

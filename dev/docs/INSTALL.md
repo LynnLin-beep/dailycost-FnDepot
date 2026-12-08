@@ -29,7 +29,7 @@ ss -ltn | grep 8897 || echo "8897 空闲"
 命令行安装（开发机或 SSH）：
 
 ```bash
-appcenter-cli install-fpk dailycost-1.0.0.fpk
+appcenter-cli install-fpk dailycost/fpk/dailycost-1.0.0.fpk
 ```
 
 开发模式可直接从目录安装（无需打包）：
@@ -65,7 +65,8 @@ TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/dev/fnpack/cmd/main status
 TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/dev/fnpack/cmd/main start
 TRIM_PKGVAR=/vol1/@appdata/dailycost bash /path/to/dev/fnpack/cmd/main stop
 
-# 环境自检（源码运行时）
+# 环境自检（源码运行时，先进入 dev）
+cd dev
 PYTHONPATH=src python3 -m dailycost doctor --data-dir /vol1/@appdata/dailycost
 
 # 备份
@@ -80,7 +81,7 @@ PYTHONPATH=src python3 -m dailycost export --data-dir /vol1/@appdata/dailycost -
 2. `dev/fnpack/app/ui/config` 里 `dailycost.main.port`；
 3. 若用反向代理，同步代理目标。
 
-改完重新 `python3 scripts/build_fpk.py` 并安装新版本。
+改完重新 `cd dev && python3 scripts/build_fpk.py` 并安装新版本。
 
 ## 6. 常见问题
 

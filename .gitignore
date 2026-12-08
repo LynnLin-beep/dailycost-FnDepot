@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dailycost-data/
+/screenshots/
+node_modules/
+.npm-cache/
+.browsers/
+.debs/
+.sysroot/
+fnpack/app/server/dailycost/
+fnpack/app/server/README.md
+fnpack/app/server/LICENSE
+*.log
+.DS_Store

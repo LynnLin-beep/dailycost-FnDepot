@@ -1,0 +1,42 @@
+{
+  "schema_version": "2",
+  "source_info": {
+    "name": "日摊 · 应用源",
+    "author": "日摊",
+    "description": "把购买价格摊到每一天的 fnOS 应用源（FnDepot V2）。"
+  },
+  "apps": {
+    "dailycost": {
+      "display_name": "日摊",
+      "desc": "记录购买时间、价格与预计使用时长，算出日均生活成本、电费与已回本进度。",
+      "platform": [
+        "all"
+      ],
+      "maintainer": "日摊",
+      "distributor": "日摊",
+      "run_as": "package",
+      "install_type": "",
+      "is_docker": false,
+      "service_port": "8897",
+      "categories": [
+        "系统工具"
+      ],
+      "icon_url": "./dailycost/ICON_256.PNG",
+      "readme_url": "./dailycost/README.md",
+      "releases": {
+        "1.0.0": {
+          "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
+          "updated_at": "2026-12-07T17:52:37+08:00",
+          "os_min_version": "0.9.27",
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
+              "sha256": "e92bd76deab16c0de2c64d1ab01c8960b0efb390922c85306fcdfefcd6eda85b",
+              "size": 96840
+            }
+          }
+        }
+      }
+    }
+  }
+}

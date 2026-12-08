@@ -1,0 +1,188 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import sys
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from dailycost import calc  # noqa: E402
+from dailycost.store import Store  # noqa: E402
+
+TODAY = date(2026, 12, 7)
+
+
+def payload(**overrides):
+    data = {
+        "name": "电热水壶",
+        "category": "kitchen",
+        "purchase_date": "2026-06-01",
+        "price": 259,
+        "residual": 20,
+        "life_value": 4,
+        "life_unit": "year",
+        "payback_mode": "usage",
+        "alt_daily_cost": 0,
+        "other_daily_cost": 0.05,
+        "electricity": {
+            "enabled": True,
+            "power_w": 1800,
+            "hours_per_day": 0.2,
+            "days_per_week": 7,
+            "standby_w": 0,
+            "price": 0.6,
+        },
+        "note": "每天烧两壶水",
+    }
+    data.update(overrides)
+    return data
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db = Path(self.tmp.name) / "sub" / "dailycost.db"
+        self.store = Store(self.db)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_create_and_read(self):
+        item = self.store.create_item(payload())
+        self.assertTrue(item["id"])
+        self.assertEqual(item["name"], "电热水壶")
+        self.assertTrue(item["electricity"]["enabled"])
+        self.assertEqual(item["electricity"]["power_w"], 1800)
+        self.assertFalse(item["archived"])
+        self.assertEqual(self.store.count(), 1)
+        fetched = self.store.get_item(item["id"])
+        self.assertEqual(fetched["name"], "电热水壶")
+        self.assertEqual(fetched["electricity"]["price"], 0.6)
+
+    def test_persists_across_reopen(self):
+        item = self.store.create_item(payload())
+        reopened = Store(self.db)
+        self.assertEqual(reopened.get_item(item["id"])["price"], 259)
+
+    def test_update_merges_and_revalidates(self):
+        item = self.store.create_item(payload())
+        updated = self.store.update_item(item["id"], {"price": 399, "electricity": {"power_w": 2000}})
+        self.assertEqual(updated["price"], 399)
+        self.assertEqual(updated["electricity"]["power_w"], 2000)
+        self.assertEqual(updated["electricity"]["hours_per_day"], 0.2)
+        self.assertEqual(updated["created_at"], item["created_at"])
+
+    def test_update_rejects_invalid(self):
+        item = self.store.create_item(payload())
+        with self.assertRaises(calc.ValidationError):
+            self.store.update_item(item["id"], {"residual": 9999})
+
+    def test_update_missing_returns_none(self):
+        self.assertIsNone(self.store.update_item("nope", {"name": "x"}))
+
+    def test_delete(self):
+        item = self.store.create_item(payload())
+        self.assertTrue(self.store.delete_item(item["id"]))
+        self.assertFalse(self.store.delete_item(item["id"]))
+        self.assertIsNone(self.store.get_item(item["id"]))
+
+    def test_archive_filters_list(self):
+        a = self.store.create_item(payload(name="A"))
+        self.store.create_item(payload(name="B"))
+        self.store.set_archived(a["id"], True)
+        self.assertEqual([it["name"] for it in self.store.list_items()], ["B"])
+        self.assertEqual(len(self.store.list_items(include_archived=True)), 2)
+
+    def test_settings_roundtrip(self):
+        defaults = self.store.get_settings()
+        self.assertEqual(defaults["electricity_price"], 0.6)
+        self.assertEqual(defaults["payback_mode"], "usage")
+        changed = self.store.update_settings({"electricity_price": 0.55, "payback_mode": "saving"})
+        self.assertEqual(changed["electricity_price"], 0.55)
+        self.assertEqual(self.store.get_settings()["payback_mode"], "saving")
+
+    def test_settings_validation(self):
+        with self.assertRaises(calc.ValidationError):
+            self.store.update_settings({"electricity_price": -1})
+        with self.assertRaises(calc.ValidationError):
+            self.store.update_settings({"payback_mode": "magic"})
+
+    def test_export_import_roundtrip(self):
+        a = self.store.create_item(payload(name="A", id="fixed-id-1"))
+        self.store.create_item(payload(name="B"))
+        data = self.store.export_data()
+        self.assertEqual(len(data["items"]), 2)
+        self.assertEqual(data["app"], "dailycost")
+
+        other = Store(Path(self.tmp.name) / "other.db")
+        result = other.import_data(data)
+        self.assertEqual(result["imported"], 2)
+        self.assertEqual(other.get_item(a["id"])["name"], "A")
+        self.assertEqual(other.count(), 2)
+
+    def test_import_replace(self):
+        self.store.create_item(payload(name="old"))
+        other = Store(Path(self.tmp.name) / "other2.db")
+        other.create_item(payload(name="will-be-removed"))
+        other.import_data(self.store.export_data(), mode="replace")
+        self.assertEqual(other.count(), 1)
+        self.assertEqual(other.list_items()[0]["name"], "old")
+
+    def test_import_rejects_bad_items_with_details(self):
+        data = {"items": [payload(name="ok", price=1), payload(name="bad", price=-5)]}
+        with self.assertRaises(calc.ValidationError) as ctx:
+            self.store.import_data(data)
+        self.assertIn("bad", ctx.exception.fields)
+
+    def test_import_rejects_non_list(self):
+        with self.assertRaises(calc.ValidationError):
+            self.store.import_data({"items": "nope"})
+
+    def test_demo_seed_and_remove(self):
+        count = self.store.seed_demo(TODAY)
+        self.assertGreaterEqual(count, 6)
+        self.assertEqual(self.store.count(), count)
+        self.assertTrue(all(item["is_demo"] for item in self.store.list_items()))
+        again = self.store.seed_demo(TODAY)
+        self.assertEqual(again, count)
+        self.assertEqual(self.store.count(), count)
+        removed = self.store.remove_demo()
+        self.assertEqual(removed, count)
+        self.assertEqual(self.store.count(), 0)
+
+    def test_reset(self):
+        self.store.create_item(payload())
+        self.store.update_settings({"electricity_price": 0.7})
+        self.store.reset()
+        self.assertEqual(self.store.count(), 0)
+        self.assertEqual(self.store.get_settings()["electricity_price"], 0.6)
+
+    def test_unicode_and_note(self):
+        item = self.store.create_item(payload(name="空气炸锅 · 5.5L", note="偶尔用，周末炸薯条 🍟"))
+        self.assertIn("🍟", item["note"])
+        self.assertEqual(item["name"], "空气炸锅 · 5.5L")
+
+    def test_computed_after_fetch(self):
+        item = self.store.create_item(payload())
+        computed = calc.compute_item(item, today=TODAY)
+        self.assertAlmostEqual(computed["calc"]["daily_kwh"], 1800 * 0.2 / 1000)
+        self.assertEqual(computed["calc"]["status"], "active")
+
+    def test_schema_version(self):
+        conn = sqlite3.connect(str(self.db))
+        try:
+            self.assertEqual(conn.execute("PRAGMA user_version").fetchone()[0], 1)
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        finally:
+            conn.close()
+        self.assertIn("items", tables)
+        self.assertIn("settings", tables)
+
+
+if __name__ == "__main__":
+    unittest.main()

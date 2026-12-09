@@ -34,6 +34,10 @@ await page.waitForSelector("#f-name");
 await page.fill("#f-name", "测试咖啡机");
 await page.click('[data-cat="kitchen"]');
 await page.fill("#f-subcat", "咖啡机");
+await page.waitForSelector("#subcat-options:not([hidden])");
+await page.click('#subcat-options [data-tag-value="咖啡机"]');
+assert.equal(await page.inputValue("#f-subcat"), "咖啡机");
+console.log("✓ 二级标签下拉选择");
 
 // 自定义日期选择器：切到上个月并选 1 号
 await page.click("#f-purchase-trigger");

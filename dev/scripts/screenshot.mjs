@@ -57,6 +57,10 @@ await page.click("#f-purchase-trigger");
 await page.waitForSelector("#date-popover:not([hidden])");
 await shoot(page, "04-form-date-picker");
 await page.click("#f-purchase-trigger");
+await page.click("#f-subcat");
+await page.waitForSelector("#subcat-options:not([hidden])");
+await shoot(page, "04-form-tag-options");
+await page.keyboard.press("Escape");
 await shoot(page, "04-form-full", true);
 
 await page.goto(base + "/#/settings", { waitUntil: "networkidle" });

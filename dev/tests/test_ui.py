@@ -98,6 +98,9 @@ class UiTests(unittest.TestCase):
     def test_custom_date_picker(self):
         js = self.read("app.js")
         self.assertNotIn('type="date"', js)
+        for token in ("subcat-options", "tag-option", "chooseSubcategory", "positionTagOptions"):
+            self.assertIn(token, js)
+        self.assertNotIn("<datalist", js)
         for token in ("date-popover", "f-purchase-trigger", "openDatePicker", "renderDatePopover", "date-day"):
             self.assertIn(token, js)
         css = self.read("style.css")

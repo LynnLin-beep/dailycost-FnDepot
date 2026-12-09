@@ -2876,3 +2876,97 @@ table.items .name-cell svg {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ---------------------------------------------------------------- 二级标签选择 */
+.tag-select {
+  position: relative;
+}
+
+.tag-select .input {
+  padding-right: 34px;
+}
+
+.tag-select::after {
+  content: "⌄";
+  position: absolute;
+  right: 13px;
+  top: 50%;
+  transform: translateY(-52%);
+  color: var(--faint);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.tag-options {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 224px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  z-index: 34;
+}
+
+.tag-options[hidden] {
+  display: none;
+}
+
+.tag-option {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tag-option:hover,
+.tag-option.is-active {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.tag-option.is-new {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  border-radius: 0 0 8px 8px;
+  color: var(--accent);
+}
+
+.tag-option.is-new span {
+  display: inline-block;
+  margin-right: 6px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.tag-option-empty {
+  padding: 10px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.chip {
+  touch-action: manipulation;
+}
+
+.tag-options.drop-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.date-popover.drop-up {
+  top: auto;
+  bottom: calc(100% + 8px);
+}

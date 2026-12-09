@@ -21,7 +21,7 @@ ss -ltn | grep 8897 || echo "8897 空闲"
 
 **手动安装**：
 
-1. 把 `dailycost/fpk/dailycost-1.2.1.fpk` 传到 NAS；
+1. 把 `dailycost/fpk/dailycost-1.2.2.fpk` 传到 NAS；
 2. 打开 fnOS「应用中心 → 手动安装」，选择该文件；
 3. 选择存储卷，等待安装完成（无需填写向导）；
 4. 在桌面或应用中心打开「日摊」。
@@ -29,7 +29,7 @@ ss -ltn | grep 8897 || echo "8897 空闲"
 命令行安装（开发机或 SSH）：
 
 ```bash
-appcenter-cli install-fpk dailycost/fpk/dailycost-1.2.1.fpk
+appcenter-cli install-fpk dailycost/fpk/dailycost-1.2.2.fpk
 ```
 
 开发模式可直接从目录安装（无需打包）：

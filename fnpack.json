@@ -61,14 +61,26 @@
           }
         },
         "1.2.1": {
-          "changelog": "购买日期改为与界面统一的自绘日历：周一起始、年月跳转、今天、键盘与空白收起；桌面/手机同款。",
-          "updated_at": "2026-12-09T21:17:24+08:00",
+          "changelog": "购买日期改为统一风格自绘日历；二级标签选择改为自绘下拉，修复偶发无法选择，空间不足自动上翻。",
+          "updated_at": "2026-12-09T21:38:23+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
               "download_url": "./dailycost/fpk/dailycost-1.2.1.fpk",
               "sha256": "127e7180c16320bf0b31f81407f8c10f8a5070364d89fa91ddb1319d97e01de9",
               "size": 106203
+            }
+          }
+        },
+        "1.2.2": {
+          "changelog": "修复二级标签选择：用自绘下拉替代 datalist，支持筛选/键盘/新建，空间不足自动上翻；日期选择保持统一风格。",
+          "updated_at": "2026-12-09T21:40:35+08:00",
+          "os_min_version": "0.9.27",
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.2.2.fpk",
+              "sha256": "d627a39d81b83a33f4fa8fdb29fd0ada93594a4599836554e94d9c876b0de0b6",
+              "size": 107349
             }
           }
         }

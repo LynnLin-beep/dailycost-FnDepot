@@ -28,6 +28,9 @@
     detailSeries: {},
     detailId: null,
     dateView: null,
+    subcatOptions: [],
+    subcatActive: -1,
+    subcatSuppress: false,
   };
 
   // ---------------------------------------------------------------- 工具
@@ -1591,9 +1594,22 @@
     state.dateView = { year: selected.getFullYear(), month: selected.getMonth() };
     renderDatePopover();
     popover.hidden = false;
+    positionDatePopover();
     trigger.setAttribute("aria-expanded", "true");
     var focusTarget = popover.querySelector(".date-day.is-selected") || popover.querySelector(".date-day.is-today") || popover.querySelector(".date-day");
     if (focusTarget) focusTarget.focus();
+  }
+
+  function positionDatePopover() {
+    var popover = $("#date-popover");
+    var trigger = $("#f-purchase-trigger");
+    if (!popover || !trigger || popover.hidden) return;
+    popover.classList.remove("drop-up");
+    var rect = trigger.getBoundingClientRect();
+    var height = popover.offsetHeight;
+    if (rect.bottom + 8 + height > window.innerHeight - 8 && rect.top - 8 - height > 8) {
+      popover.classList.add("drop-up");
+    }
   }
 
   function closeDatePicker() {
@@ -1659,9 +1675,12 @@
         .join("") +
       "</div></div>" +
       '<div class="field" data-field="subcategory"><label class="label" for="f-subcat">二级标签 <span class="opt">选填</span></label>' +
-      '<input class="input" id="f-subcat" maxlength="24" list="subcategory-options" autocomplete="off" placeholder="例如：电脑 / 空调 / 咖啡机" value="' +
+      '<div class="tag-select" id="subcat-select">' +
+      '<input class="input" id="f-subcat" maxlength="24" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="subcat-options" placeholder="例如：电脑 / 空调 / 咖啡机" value="' +
       esc(data.subcategory) +
-      '"><datalist id="subcategory-options"></datalist>' +
+      '">' +
+      '<div class="tag-options" id="subcat-options" role="listbox" aria-label="二级标签建议" hidden></div>' +
+      "</div>" +
       '<div class="hint">在一级标签下再细分一层；没有的标签直接输入，保存后会自动加入标签库。</div><div class="error" data-error="subcategory"></div></div>' +
       '<div class="field-row"><div class="field" data-field="purchase_date"><label class="label" for="f-purchase-trigger">购买日期</label>' +
       '<div class="date-field" id="date-field">' +
@@ -1873,9 +1892,7 @@
     }
   }
 
-  function updateSubcategoryOptions(primary, current) {
-    var list = $("#subcategory-options");
-    if (!list) return;
+  function subcategoryValues(primary) {
     var meta = categoryMeta(primary);
     var values = ((meta && meta.children) || []).slice();
     state.items.forEach(function (item) {
@@ -1883,11 +1900,111 @@
         values.push(item.subcategory);
       }
     });
-    list.innerHTML = values.map(function (value) {
-      return '<option value="' + esc(value) + '"></option>';
-    }).join("");
+    return values;
+  }
+
+  function updateSubcategoryOptions(primary, current) {
+    state.subcatOptions = subcategoryValues(primary);
     var input = $("#f-subcat");
     if (input && current && !input.value) input.value = current;
+    closeSubcategoryOptions();
+  }
+
+  function renderSubcategoryOptions(query) {
+    var panel = $("#subcat-options");
+    var input = $("#f-subcat");
+    if (!panel || !input) return;
+    var text = String(query || "").trim();
+    var lower = text.toLowerCase();
+    var options = state.subcatOptions.filter(function (name) {
+      return !lower || name.toLowerCase().indexOf(lower) >= 0;
+    });
+    var exact = state.subcatOptions.some(function (name) {
+      return name === text;
+    });
+    var html = options
+      .map(function (name) {
+        return (
+          '<button type="button" class="tag-option" role="option" data-tag-value="' +
+          esc(name) +
+          '">' +
+          esc(name) +
+          "</button>"
+        );
+      })
+      .join("");
+    if (text && !exact) {
+      html +=
+        '<button type="button" class="tag-option is-new" role="option" data-tag-value="' +
+        esc(text) +
+        '"><span>新建</span>' +
+        esc(text) +
+        "</button>";
+    }
+    if (!html) {
+      html = '<div class="tag-option-empty">暂无匹配的二级标签，直接输入即可新建</div>';
+    }
+    panel.innerHTML = html;
+    panel.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    state.subcatActive = -1;
+    positionTagOptions();
+  }
+
+  function positionTagOptions() {
+    var panel = $("#subcat-options");
+    var input = $("#f-subcat");
+    if (!panel || !input || panel.hidden) return;
+    panel.classList.remove("drop-up");
+    var rect = input.getBoundingClientRect();
+    var height = panel.offsetHeight;
+    if (rect.bottom + 6 + height > window.innerHeight - 8 && rect.top - 6 - height > 8) {
+      panel.classList.add("drop-up");
+    }
+  }
+
+  function openSubcategoryOptions() {
+    var input = $("#f-subcat");
+    if (!input) return;
+    if (!state.subcatOptions.length) state.subcatOptions = subcategoryValues(state.formCategory);
+    renderSubcategoryOptions(input.value);
+  }
+
+  function closeSubcategoryOptions() {
+    var panel = $("#subcat-options");
+    var input = $("#f-subcat");
+    if (panel) panel.hidden = true;
+    if (input) input.setAttribute("aria-expanded", "false");
+    state.subcatActive = -1;
+  }
+
+  function chooseSubcategory(value) {
+    var input = $("#f-subcat");
+    if (!input || !value) return;
+    input.value = value;
+    state.formDirty = true;
+    closeSubcategoryOptions();
+    updatePreview();
+    state.subcatSuppress = true;
+    input.focus();
+    window.setTimeout(function () {
+      state.subcatSuppress = false;
+    }, 0);
+  }
+
+  function moveSubcatActive(delta) {
+    var panel = $("#subcat-options");
+    if (!panel || panel.hidden) return;
+    var options = $$("[data-tag-value]", panel);
+    if (!options.length) return;
+    var next = state.subcatActive + delta;
+    if (next < 0) next = options.length - 1;
+    if (next >= options.length) next = 0;
+    state.subcatActive = next;
+    options.forEach(function (option, index) {
+      option.classList.toggle("is-active", index === next);
+    });
+    options[next].scrollIntoView({ block: "nearest" });
   }
 
   function bindForm(item) {
@@ -1913,6 +2030,11 @@
         option.classList.toggle("is-active", option === button);
       });
       updateSubcategoryOptions(state.formCategory);
+      var subInput = $("#f-subcat");
+      if (subInput && subInput.value && state.subcatOptions.indexOf(subInput.value) < 0) {
+        subInput.value = "";
+        updatePreview();
+      }
     });
 
     $("#mode-segmented").addEventListener("click", function (event) {
@@ -1966,6 +2088,54 @@
         if (document.activeElement === input) event.preventDefault();
       }, { passive: false });
     });
+
+    var subInput = $("#f-subcat");
+    var subPanel = $("#subcat-options");
+    if (subInput && subPanel) {
+      subInput.addEventListener("focus", function () {
+        if (state.subcatSuppress) {
+          state.subcatSuppress = false;
+          return;
+        }
+        openSubcategoryOptions();
+      });
+      subInput.addEventListener("click", openSubcategoryOptions);
+      subInput.addEventListener("input", function () {
+        renderSubcategoryOptions(subInput.value);
+      });
+      subInput.addEventListener("keydown", function (event) {
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          if (subPanel.hidden) openSubcategoryOptions();
+          moveSubcatActive(1);
+          return;
+        }
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          moveSubcatActive(-1);
+          return;
+        }
+        if (event.key === "Escape") {
+          closeSubcategoryOptions();
+          return;
+        }
+        if (event.key === "Tab") {
+          closeSubcategoryOptions();
+          return;
+        }
+        if (event.key === "Enter" && !subPanel.hidden && state.subcatActive >= 0) {
+          var active = $$("[data-tag-value]", subPanel)[state.subcatActive];
+          if (active) {
+            event.preventDefault();
+            chooseSubcategory(active.getAttribute("data-tag-value"));
+          }
+        }
+      });
+      subPanel.addEventListener("click", function (event) {
+        var option = event.target.closest("[data-tag-value]");
+        if (option) chooseSubcategory(option.getAttribute("data-tag-value"));
+      });
+    }
 
     var dateTrigger = $("#f-purchase-trigger");
     var datePopover = $("#date-popover");
@@ -2753,6 +2923,7 @@
   function bindGlobal() {
     document.addEventListener("click", function (event) {
       if (!event.target.closest("#date-field")) closeDatePicker();
+      if (!event.target.closest("#subcat-select")) closeSubcategoryOptions();
       var actionEl = event.target.closest("[data-action]");
       if (actionEl) {
         handleAction(actionEl.getAttribute("data-action"), actionEl);

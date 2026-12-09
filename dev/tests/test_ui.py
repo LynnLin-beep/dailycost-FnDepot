@@ -95,6 +95,15 @@ class UiTests(unittest.TestCase):
         ):
             self.assertIn(field, js)
 
+    def test_custom_date_picker(self):
+        js = self.read("app.js")
+        self.assertNotIn('type="date"', js)
+        for token in ("date-popover", "f-purchase-trigger", "openDatePicker", "renderDatePopover", "date-day"):
+            self.assertIn(token, js)
+        css = self.read("style.css")
+        for token in (".date-popover", ".date-grid", ".date-day.is-selected"):
+            self.assertIn(token, css)
+
     def test_tag_manager_ui(self):
         js = self.read("app.js")
         for token in ("tag-manager", "data-tag-add-primary", "data-tag-add-child", "readTagManager", "tagManagerHtml"):

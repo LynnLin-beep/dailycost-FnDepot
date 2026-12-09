@@ -53,6 +53,10 @@ await shoot(page, "03-detail-full", true);
 await page.click('.detail-actions a[href$="/edit"]');
 await page.waitForSelector("#item-form");
 await shoot(page, "04-form");
+await page.click("#f-purchase-trigger");
+await page.waitForSelector("#date-popover:not([hidden])");
+await shoot(page, "04-form-date-picker");
+await page.click("#f-purchase-trigger");
 await shoot(page, "04-form-full", true);
 
 await page.goto(base + "/#/settings", { waitUntil: "networkidle" });

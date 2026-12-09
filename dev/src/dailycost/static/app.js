@@ -27,6 +27,7 @@
     formDirty: false,
     detailSeries: {},
     detailId: null,
+    dateView: null,
   };
 
   // ---------------------------------------------------------------- 工具
@@ -252,6 +253,7 @@
     list: svgOpen + '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
     settings: svgOpen + '<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.2 3h-4.4l-.4 2.7a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.7h4.4l.4-2.7a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg>',
     info: svgOpen + '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8h.01"/></svg>',
+    calendar: svgOpen + '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
     home: svgOpen + '<path d="m3.5 10.5 8.5-7 8.5 7"/><path d="M5.5 9v10h13V9M10 19v-5.5h4V19"/></svg>',
     spark: svgOpen + '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M18.4 5.6l-2.8 2.8M8.4 15.6l-2.8 2.8"/></svg>',
   };
@@ -1514,6 +1516,104 @@
     };
   }
 
+  function dateToISO(value) {
+    return (
+      String(value.getFullYear()).padStart(4, "0") +
+      "-" +
+      String(value.getMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(value.getDate()).padStart(2, "0")
+    );
+  }
+
+  function renderDatePopover() {
+    var popover = $("#date-popover");
+    if (!popover) return;
+    var view = state.dateView || (function () {
+      var selected = parseISO($("#f-purchase") ? $("#f-purchase").value : "") || parseISO(state.meta ? state.meta.today : "") || new Date();
+      return { year: selected.getFullYear(), month: selected.getMonth() };
+    })();
+    state.dateView = view;
+    var year = view.year;
+    var month = view.month;
+    var selected = $("#f-purchase") ? $("#f-purchase").value : "";
+    var today = state.meta ? state.meta.today : dateToISO(new Date());
+    var first = new Date(year, month, 1);
+    var startOffset = (first.getDay() + 6) % 7; // 周一开头
+    var cells = [];
+    for (var index = 0; index < 42; index += 1) {
+      var day = new Date(year, month, 1 - startOffset + index);
+      var iso = dateToISO(day);
+      var classes = ["date-day"];
+      if (day.getMonth() !== month) classes.push("is-outside");
+      if (iso === today) classes.push("is-today");
+      if (iso === selected) classes.push("is-selected");
+      cells.push(
+        '<button type="button" class="' +
+          classes.join(" ") +
+          '" data-date="' +
+          iso +
+          '" aria-label="' +
+          fmtDate(iso, "long") +
+          '"' +
+          (iso === today ? ' aria-current="date"' : "") +
+          ">" +
+          day.getDate() +
+          "</button>"
+      );
+    }
+    popover.innerHTML =
+      '<div class="date-head">' +
+      '<div class="date-nav-group"><button type="button" class="date-nav" data-date-nav="-12" aria-label="上一年">«</button>' +
+      '<button type="button" class="date-nav" data-date-nav="-1" aria-label="上个月">‹</button></div>' +
+      '<span class="date-title">' +
+      year +
+      " 年 " +
+      (month + 1) +
+      " 月</span>" +
+      '<div class="date-nav-group"><button type="button" class="date-nav" data-date-nav="1" aria-label="下个月">›</button>' +
+      '<button type="button" class="date-nav" data-date-nav="12" aria-label="下一年">»</button></div></div>' +
+      '<div class="date-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
+      '<div class="date-grid">' +
+      cells.join("") +
+      "</div>" +
+      '<div class="date-foot"><button type="button" class="btn btn-sm btn-ghost" data-date-today>今天</button>' +
+      '<span class="hint">' +
+      (selected ? "已选 " + fmtDate(selected, "long") : "请选择日期") +
+      "</span></div>";
+  }
+
+  function openDatePicker() {
+    var trigger = $("#f-purchase-trigger");
+    var popover = $("#date-popover");
+    if (!trigger || !popover) return;
+    var selected = parseISO($("#f-purchase").value) || parseISO(state.meta ? state.meta.today : "") || new Date();
+    state.dateView = { year: selected.getFullYear(), month: selected.getMonth() };
+    renderDatePopover();
+    popover.hidden = false;
+    trigger.setAttribute("aria-expanded", "true");
+    var focusTarget = popover.querySelector(".date-day.is-selected") || popover.querySelector(".date-day.is-today") || popover.querySelector(".date-day");
+    if (focusTarget) focusTarget.focus();
+  }
+
+  function closeDatePicker() {
+    var trigger = $("#f-purchase-trigger");
+    var popover = $("#date-popover");
+    if (popover) popover.hidden = true;
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+  }
+
+  function selectDate(iso) {
+    var input = $("#f-purchase");
+    var label = $("#f-purchase-label");
+    if (!input || !iso) return;
+    input.value = iso;
+    if (label) label.textContent = fmtDate(iso, "long");
+    state.formDirty = true;
+    closeDatePicker();
+    updatePreview();
+  }
+
   function renderForm(item) {
     var data = item ? itemToForm(item) : fieldDefaults();
     state.formCategory = data.category;
@@ -1563,10 +1663,20 @@
       esc(data.subcategory) +
       '"><datalist id="subcategory-options"></datalist>' +
       '<div class="hint">在一级标签下再细分一层；没有的标签直接输入，保存后会自动加入标签库。</div><div class="error" data-error="subcategory"></div></div>' +
-      '<div class="field-row"><div class="field" data-field="purchase_date"><label class="label" for="f-purchase">购买日期</label>' +
-      '<input class="input" type="date" id="f-purchase" name="purchase_date" value="' +
+      '<div class="field-row"><div class="field" data-field="purchase_date"><label class="label" for="f-purchase-trigger">购买日期</label>' +
+      '<div class="date-field" id="date-field">' +
+      '<button type="button" class="input date-trigger" id="f-purchase-trigger" aria-haspopup="dialog" aria-expanded="false">' +
+      '<span id="f-purchase-label">' +
+      fmtDate(data.purchase_date, "long") +
+      "</span>" +
+      icon("calendar") +
+      "</button>" +
+      '<input type="hidden" id="f-purchase" name="purchase_date" value="' +
       esc(data.purchase_date) +
-      '"><div class="error" data-error="purchase_date"></div></div>' +
+      '">' +
+      '<div class="date-popover" id="date-popover" role="dialog" aria-modal="false" aria-label="选择购买日期" hidden></div>' +
+      "</div>" +
+      '<div class="error" data-error="purchase_date"></div></div>' +
       '<div class="field" data-field="price"><label class="label" for="f-price">购买价格</label>' +
       '<div class="input-group"><input class="input" id="f-price" name="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" value="' +
       esc(data.price) +
@@ -1856,6 +1966,49 @@
         if (document.activeElement === input) event.preventDefault();
       }, { passive: false });
     });
+
+    var dateTrigger = $("#f-purchase-trigger");
+    var datePopover = $("#date-popover");
+    if (dateTrigger && datePopover) {
+      dateTrigger.addEventListener("click", function () {
+        if (datePopover.hidden) openDatePicker();
+        else closeDatePicker();
+      });
+      datePopover.addEventListener("click", function (event) {
+        var nav = event.target.closest("[data-date-nav]");
+        if (nav) {
+          event.stopPropagation();
+          var step = Number(nav.getAttribute("data-date-nav"));
+          var view = state.dateView || { year: new Date().getFullYear(), month: new Date().getMonth() };
+          var next = new Date(view.year, view.month + step, 1);
+          state.dateView = { year: next.getFullYear(), month: next.getMonth() };
+          renderDatePopover();
+          return;
+        }
+        var day = event.target.closest("[data-date]");
+        if (day) {
+          selectDate(day.getAttribute("data-date"));
+          return;
+        }
+        if (event.target.closest("[data-date-today]")) selectDate(state.meta.today);
+      });
+      datePopover.addEventListener("keydown", function (event) {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          closeDatePicker();
+          dateTrigger.focus();
+          return;
+        }
+        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        var days = $$(".date-day", datePopover);
+        var current = days.indexOf(document.activeElement);
+        if (current < 0) return;
+        var delta = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : event.key === "ArrowUp" ? -7 : 7;
+        var nextIndex = Math.max(0, Math.min(days.length - 1, current + delta));
+        days[nextIndex].focus();
+        event.preventDefault();
+      });
+    }
 
     updateSubcategoryOptions(state.formCategory, item ? item.subcategory : "");
     updatePreview();
@@ -2599,6 +2752,7 @@
   // ---------------------------------------------------------------- 启动
   function bindGlobal() {
     document.addEventListener("click", function (event) {
+      if (!event.target.closest("#date-field")) closeDatePicker();
       var actionEl = event.target.closest("[data-action]");
       if (actionEl) {
         handleAction(actionEl.getAttribute("data-action"), actionEl);

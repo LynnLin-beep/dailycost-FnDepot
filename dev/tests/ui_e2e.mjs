@@ -34,6 +34,15 @@ await page.waitForSelector("#f-name");
 await page.fill("#f-name", "测试咖啡机");
 await page.click('[data-cat="kitchen"]');
 await page.fill("#f-subcat", "咖啡机");
+
+// 自定义日期选择器：切到上个月并选 1 号
+await page.click("#f-purchase-trigger");
+await page.waitForSelector("#date-popover:not([hidden])");
+assert.ok(await page.isVisible(".date-grid"));
+await page.click('[data-date-nav="-1"]');
+await page.click(".date-day:not(.is-outside)");
+assert.match(await text(page, "#f-purchase-label"), /年.*月.*日/);
+console.log("✓ 自定义日期选择器");
 await page.fill("#f-price", "2400");
 await page.fill("#f-residual", "400");
 await page.fill("#f-life", "4");

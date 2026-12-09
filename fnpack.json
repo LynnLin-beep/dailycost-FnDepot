@@ -59,6 +59,18 @@
               "size": 104472
             }
           }
+        },
+        "1.2.1": {
+          "changelog": "购买日期改为与界面统一的自绘日历：周一起始、年月跳转、今天、键盘与空白收起；桌面/手机同款。",
+          "updated_at": "2026-12-09T21:17:24+08:00",
+          "os_min_version": "0.9.27",
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.2.1.fpk",
+              "sha256": "127e7180c16320bf0b31f81407f8c10f8a5070364d89fa91ddb1319d97e01de9",
+              "size": 106203
+            }
+          }
         }
       },
       "preview_urls": [

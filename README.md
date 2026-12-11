@@ -1,5 +1,9 @@
 # FnDepot · 日摊应用源
 
+> **维护状态：已并入 [LynnLin-beep/FnDepot](https://github.com/LynnLin-beep/FnDepot) 统一维护。**
+> 本仓库保留 v1.2.2 与历史版本；后续更新与 FnDepot 安装源请使用合并后的仓库。
+
+
 当前上架：
 
 | 应用 | 版本 | 分类 | 平台 | 安装包 |
